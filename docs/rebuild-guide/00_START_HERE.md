@@ -33,18 +33,13 @@
 | 04_UI.md | 外観の全体設計 |
 | stages/01.md～19.md | 段階別の実装指示・完了条件 |
 | prompts/ | 貼り付け用指示と再開用指示 |
-| specs/ | 各機能の詳細文法・画面数値仕様 |
+| specs/ | 各機能の詳細文法・画面数値仕様。通知やダイアログの文言はspecs/messages.md |
 | 05_ACCEPTANCE.md | 最終確認表 |
 | PROGRESS.md | 新環境で更新する引き継ぎ書 |
 
 ## 最初に貼る指示
 
-```text
-rebuild-guide/01_COMMON.md、PROGRESS.md、stages/01.mdを読み、
-段階01だけを実装してください。追加で読むのは段階01の必読資料だけにしてください。
-ビルドと指定の確認を行い、PROGRESS.mdを更新してください。
-次段階には進まず、変更・確認結果・次回の開始点だけ簡潔に報告してください。
-```
+`prompts/01.md` の本文をそのまま貼ります。以降も各段階の `prompts/NN.md` を使い、会話を移るときは `prompts/RESUME.md` を使います。
 
 ## 再現精度
 
