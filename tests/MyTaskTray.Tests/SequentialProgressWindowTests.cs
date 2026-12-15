@@ -36,6 +36,22 @@ public sealed class SequentialProgressWindowTests
                     {
                         Source = new Uri("/MyTaskTray;component/Themes/Controls.xaml", UriKind.Relative),
                     });
+                    using (WorkflowWindow list = new("A\t\tC", null, false, (_, _, _) => false))
+                    {
+                        FrameworkElement root = (FrameworkElement)list.Content;
+                        root.Measure(new Size(824, 568));
+                        root.Arrange(new Rect(0, 0, 824, 568));
+                        Assert.Equal(3, list.Rows.Items.Count);
+                        list.ToJoin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        list.Kind.SelectedIndex = 1;
+                        Assert.Equal("A,,C", list.Preview.Text);
+                        list.Editor.Text = "変更";
+                        Assert.Equal("変更,,C", list.Preview.Text);
+                        list.Back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Assert.Equal("A", list.Editor.Text);
+                        list.Commit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Assert.Null(list.DialogResult);
+                    }
                     SequentialProgressWindow window = new();
                     try
                     {

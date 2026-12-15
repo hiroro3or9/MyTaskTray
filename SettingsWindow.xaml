@@ -451,7 +451,7 @@
 
                         <StackPanel Grid.Row="3">
 
-                            <Expander x:Name="TextExpansionExpander" Header="文字入力で自動展開" Margin="0,0,0,10"
+                            <Expander x:Name="TextExpansionExpander" Visibility="{Binding SelectedItem.IsTemplate, Converter={StaticResource BoolToVis}}" Header="文字入力で自動展開" Margin="0,0,0,10"
                                       Foreground="{DynamicResource Brush.Text}">
                                 <StackPanel Margin="10,6,10,0">
                                     <TextBlock Text="呼び出し文字列（空欄で無効）" Style="{StaticResource FieldLabel}" />
@@ -463,7 +463,7 @@
                             </Expander>
 
                             <!-- スマートアクションの条件 -->
-                            <Expander x:Name="SmartActionExpander" Margin="0,0,0,10"
+                            <Expander x:Name="SmartActionExpander" Visibility="{Binding SelectedItem.IsTemplate, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10"
                                       Foreground="{DynamicResource Brush.Text}"
                                       Header="スマートアクション（クリップボードに応じて表示）">
                                 <Border Margin="0,6,0,0" Padding="10,9" CornerRadius="6"
@@ -547,7 +547,7 @@
 
                         </StackPanel>
 
-                        <Grid Grid.Row="4" Margin="0,0,0,4">
+                        <Grid Grid.Row="4" Margin="0,0,0,4" Visibility="{Binding SelectedItem.IsTemplate, Converter={StaticResource BoolToVis}}">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
@@ -575,7 +575,14 @@
                                        Text="{Binding ClipFormatStatus}" />
                         </Grid>
 
-                        <TextBox Grid.Row="5" x:Name="TextBox_Content"
+                        <StackPanel Grid.Row="5" Visibility="{Binding SelectedItem.IsSnapshot, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="そのまま登録（読み取り専用）" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="{Binding SelectedItem.SnapshotInfo}" TextWrapping="Wrap" Margin="0,10" />
+                            <TextBlock Text="内容を変更するには、コピーし直してトレイメニューから新しく登録してください。"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                        </StackPanel>
+
+                        <TextBox Grid.Row="5" x:Name="TextBox_Content" Visibility="{Binding SelectedItem.IsTemplate, Converter={StaticResource BoolToVis}}"
                                  AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto"
                                  VerticalContentAlignment="Top"
@@ -616,7 +623,7 @@
                         </Border>
 
                         <!-- プレビュー -->
-                        <StackPanel Grid.Row="7" Margin="0,12,0,0">
+                        <StackPanel Grid.Row="7" Margin="0,12,0,0" Visibility="{Binding SelectedItem.IsTemplate, Converter={StaticResource BoolToVis}}">
                             <!-- 選択肢の内訳と書き方の誤り（{choice:…} を使っているときだけ表示） -->
                             <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" FontSize="11"
                                        Foreground="{DynamicResource Brush.Text.Secondary}"
@@ -679,6 +686,7 @@
                VerticalOffset="-4" HorizontalOffset="-10"
                PreviewKeyDown="OnPopupPreviewKeyDown">
             <Border Style="{StaticResource PopupCard}" Width="420" Margin="10">
+                <ScrollViewer MaxHeight="500" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="14">
                     <TextBlock Text="メニューを表示するホットキー" FontWeight="SemiBold" />
                     <TextBlock Margin="0,4,0,10" Style="{StaticResource Hint}" TextWrapping="Wrap"
@@ -716,7 +724,13 @@
                              ToolTip="キーは A〜Z、0〜9、F1〜F24、無変換、変換、アプリケーション、Pause を指定できます" />
                     <TextBlock Margin="0,8,0,0" Style="{StaticResource Hint}" TextWrapping="Wrap"
                                Text="{Binding SwapCopyHotKeyStatus}" />
+                    <TextBlock Margin="0,12,0,4" Text="分割して貼り付け" FontWeight="SemiBold"/>
+                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding SplitHotKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Margin="0,8,0,4" Text="まとめる" FontWeight="SemiBold"/>
+                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding JoinHotKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="メニューで非表示にしてもキーは有効です。"/>
                 </StackPanel>
+                </ScrollViewer>
             </Border>
         </Popup>
 
@@ -780,6 +794,7 @@
 
                     <TextBlock Margin="0,8,0,0" Style="{StaticResource Hint}" TextWrapping="Wrap"
                                Text="{Binding SequentialCaptureStatus}" />
+                    <CheckBox Margin="0,12,0,0" Content="分割貼り付け後に元のクリップボードを復元" IsChecked="{Binding RestoreSplitClipboard}"/>
 
                     <TextBlock Margin="0,10,0,0" Style="{StaticResource Hint}" TextWrapping="Wrap"
                                Text="パスワード管理ソフトなど、コピー元が他のアプリでの保存を断っている内容は、どの設定でも集めません。" />

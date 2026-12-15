@@ -134,7 +134,6 @@ namespace MyTaskTray
         private SettingsWindow? _settingsWindow;
         private QuickAddWindow? _quickAddWindow;
         private string _lastQuickAddCategory = string.Empty;
-        private GlobalHotKey? _menuHotKey;
         private Icon? _icon;
         private bool _disposed;
 
@@ -273,6 +272,16 @@ namespace MyTaskTray
                 Evaluate: _ => TrayActionAvailability.Enabled,
                 Execute: _ => StartSequentialCopyPaste()));
 
+            registry.Register(new(TrayActionIds.Split, "分割して貼り付け", "表や文字列を分割して順番に送ります",
+                "continuous-work", "連続作業", 100, 110, 'S', TrayActionKind.Session, true, false,
+                _ => TrayActionAvailability.Enabled, _ => OpenList(false)));
+            registry.Register(new(TrayActionIds.Join, "まとめる", "収集した一覧やコピーした行を結合します",
+                "continuous-work", "連続作業", 100, 120, 'J', TrayActionKind.Session, true, true,
+                context => !context.Sessions.HasActiveSession ||
+                    context.Sessions.Get<SequentialCopyPasteSession>(TrayActionIds.SequentialCopyPaste) is
+                        { Phase: SequentialCopyPastePhase.Capturing, CapturedCount: > 0, Paused: false }
+                    ? TrayActionAvailability.Enabled : TrayActionAvailability.Disabled("収集中に 1 件以上集めてください"),
+                _ => OpenList(true)));
             return registry;
         }
 
@@ -312,52 +321,8 @@ namespace MyTaskTray
         {
             RebuildMenu();
             _notifyIcon.Visible = true;
-            RegisterMenuHotKey();
-            RegisterSwapCopyHotKey();
+            ApplyKeys(_settings, startup: true);
             RegisterTextExpansion();
-        }
-
-        /// <summary>
-        /// 設定されている場合だけメニュー表示用ホットキーを登録する。
-        /// 空欄は明示的な無効状態で、他アプリのキーを既定で奪わない。
-        /// </summary>
-        private void RegisterMenuHotKey()
-        {
-            _menuHotKey?.Dispose();
-            _menuHotKey = null;
-
-            string configured = _settings.MenuHotKey?.Trim() ?? string.Empty;
-            if (string.IsNullOrEmpty(configured))
-            {
-                return;
-            }
-
-            if (!HotKeyGesture.TryParse(configured, out HotKeyGesture gesture, out string error))
-            {
-                ToastWindow.ShowToast("ホットキーの設定が不正です", error);
-                return;
-            }
-
-            try
-            {
-                _menuHotKey = new GlobalHotKey(gesture, ShowMenuFromHotKey, GlobalHotKeyIds.Menu);
-                if (_menuHotKey.IsRegistered)
-                {
-                    return;
-                }
-
-                _menuHotKey.Dispose();
-                _menuHotKey = null;
-            }
-            catch (Exception)
-            {
-                _menuHotKey?.Dispose();
-                _menuHotKey = null;
-            }
-
-            ToastWindow.ShowToast(
-                "ホットキーを登録できません",
-                $"{gesture.DisplayName} は別のアプリで使用されている可能性があります");
         }
 
         /// <summary>設定を読み直してメニューを作り直す。</summary>
@@ -368,8 +333,7 @@ namespace MyTaskTray
             CancelCapture(showToast: true, rebuildMenu: false);
             _settings = SettingsStore.Load();
             RebuildMenu();
-            RegisterMenuHotKey();
-            RegisterSwapCopyHotKey();
+            ApplyKeys(_settings, startup: false);
             RegisterTextExpansion();
         }
 
@@ -914,6 +878,13 @@ namespace MyTaskTray
             }
 
             menu.Items.Add(CreateQuickAddItem());
+            ToolStripMenuItem register = new("クリップボードをそのまま登録...")
+            {
+                Enabled = !_settings.IsFallback,
+                ToolTipText = "文字列・書式・画像など、対応する形式をまとめて保存します",
+            };
+            register.Click += (_, _) => ShowQuickAdd(asSnapshot: true);
+            menu.Items.Add(register);
 
             // 設定フォルダーを開く操作は設定画面に置いているため、メニューには出さない
             ToolStripMenuItem settingsItem = new("設定(&S)...");
@@ -1471,7 +1442,7 @@ namespace MyTaskTray
         }
 
         /// <summary>クリップボードの内容を確かめ、名前を尋ねる窓を出す。</summary>
-        private void ShowQuickAdd()
+        private void ShowQuickAdd(bool asSnapshot = false)
         {
             if (_settings.IsFallback)
             {
@@ -1484,6 +1455,18 @@ namespace MyTaskTray
             if (_quickAddWindow is not null)
             {
                 _quickAddWindow.Activate();
+                return;
+            }
+
+            if (asSnapshot)
+            {
+                string? error = ClipboardService.CaptureForRegistration(out var snapshot);
+                if (error != null)
+                {
+                    ToastWindow.ShowToast("登録できません", error);
+                    return;
+                }
+                OpenRegistrationWindow(ClipboardService.SnapshotPreview(snapshot), string.Empty, false, snapshot);
                 return;
             }
 
@@ -1513,6 +1496,12 @@ namespace MyTaskTray
                 return;
             }
 
+            OpenRegistrationWindow(clipboard, text, escaped, null);
+        }
+
+        private void OpenRegistrationWindow(string clipboard, string text, bool escaped,
+            Dictionary<string, byte[]>? snapshot)
+        {
             IReadOnlyList<ClipCategory> categories = _settingsWindow?.GetKnownCategories()
                 ?? [.. _settings.Categories
                     .OrderBy(category => category.Name, StringComparer.CurrentCulture)
@@ -1524,7 +1513,7 @@ namespace MyTaskTray
                 ? _lastQuickAddCategory
                 : string.Empty;
 
-            QuickAddWindow window = new(clipboard, escaped, categories, initialCategory);
+            QuickAddWindow window = new(clipboard, escaped, categories, initialCategory, snapshot?.Keys);
             _quickAddWindow = window;
             window.Closed += (_, _) =>
             {
@@ -1532,7 +1521,7 @@ namespace MyTaskTray
                 if (window.Accepted)
                 {
                     _lastQuickAddCategory = window.ItemCategory;
-                    AddQuickItem(text, window.ItemName, window.ItemCategory, escaped);
+                    AddQuickItem(text, window.ItemName, window.ItemCategory, escaped, snapshot);
                 }
             };
 
@@ -1545,12 +1534,15 @@ namespace MyTaskTray
         /// 設定画面が開いている場合は、画面が開いた時点の複製を持っていて
         /// 保存で上書きされてしまうため、ファイルではなく画面の一覧へ足す。
         /// </summary>
-        private void AddQuickItem(string text, string name, string category, bool escaped)
+        private void AddQuickItem(string text, string name, string category, bool escaped,
+            Dictionary<string, byte[]>? snapshot)
         {
             ClipItem item = new()
             {
                 Id = ClipItem.NewId(),
-                Name = name.Trim(),
+                Name = snapshot != null && string.IsNullOrWhiteSpace(name)
+                    ? TemplateEngine.ToSingleLine(ClipboardService.SnapshotPreview(snapshot), 40) : name.Trim(),
+                Snapshot = snapshot,
                 Text = text,
                 Category = category.Trim(),
             };
@@ -1663,6 +1655,7 @@ namespace MyTaskTray
                 _recentApps,
                 _menuComposer.Definitions,
                 _lastKnownApp);
+            _settingsWindow.SaveWithKeys = settings => ApplyKeys(settings, startup: false, save: true);
             _settingsWindow.Closed += (_, _) =>
             {
                 bool saved = _settingsWindow?.Saved == true;
@@ -1856,10 +1849,8 @@ namespace MyTaskTray
             ThemeManager.ThemeChanged -= OnThemeChanged;
             _actionSessions.Dispose();
             CloseSequentialProgressPanel();
-            _menuHotKey?.Dispose();
-            _menuHotKey = null;
-            _swapCopyHotKey?.Dispose();
-            _swapCopyHotKey = null;
+            foreach (var key in _registered.Values) key.Dispose();
+            _registered.Clear();
             _notifyIcon.MouseUp -= OnIconMouseUp;
             _notifyIcon.MouseDown -= OnIconMouseDown;
             _notifyIcon.Visible = false;

@@ -31,6 +31,8 @@ namespace MyTaskTray
             if (_sequentialProgressWindow is null)
             {
                 SequentialProgressWindow panel = new();
+                panel.JoinRequested += () => OpenList(true);
+                panel.ShowJoin(_settings.IsActionVisible(TrayActionIds.Join, true));
                 panel.UndoRequested += UndoSequentialCapture;
                 panel.BeginPastingRequested += BeginSequentialPasting;
                 panel.CancelRequested += () => CancelSequentialCopyPaste(showToast: true, rebuildMenu: true);
@@ -57,6 +59,7 @@ namespace MyTaskTray
                 return;
             }
 
+            _sequentialProgressWindow.ShowJoin(_settings.IsActionVisible(TrayActionIds.Join, true));
             _sequentialProgressWindow.Update(session.Queue);
         }
 
@@ -113,6 +116,12 @@ namespace MyTaskTray
                     });
                 }
 
+                if (sequential.CanRetarget)
+                {
+                    ToolStripMenuItem change = new("次の Ctrl+V で貼り付け先を変更");
+                    change.Click += (_, _) => sequential.Retarget();
+                    items.Add(change);
+                }
                 ToolStripMenuItem cancelSequential = new("連続コピー＆ペーストをキャンセル(&C)");
                 cancelSequential.Click += (_, _) => CancelSequentialCopyPaste(
                     showToast: true,
@@ -142,12 +151,12 @@ namespace MyTaskTray
             items.Add(new ToolStripSeparator());
         }
 
-        private void StartSequentialCopyPaste()
+        private bool StartSequentialCopyPaste(PastePlan? plan = null)
         {
             if (_actionSessions.HasActiveSession)
             {
                 ToastWindow.ShowToast("作業ツールを開始できません", BuildActiveSessionBlockedReason());
-                return;
+                return false;
             }
 
             SequentialCopyPasteSession? session = null;
@@ -224,8 +233,8 @@ namespace MyTaskTray
                         _actionSessions.Complete(TrayActionIds.SequentialCopyPaste, session);
                         RebuildMenu();
                         ToastWindow.ShowToast(
-                            "連続貼り付けが完了しました",
-                            $"{total} 件を順番に貼り付けました");
+                            "順番貼り付けを終了しました",
+                            plan == null ? $"{total} 件を送信済み" : $"{total} 件を処理しました（空欄はスキップ）");
                     },
                     timedOut: () =>
                     {
@@ -239,7 +248,15 @@ namespace MyTaskTray
                         ToastWindow.ShowToast(
                             "連続コピー＆ペーストを終了しました",
                             "10 分間コピーまたは貼り付けがなかったため、自動的にキャンセルしました");
-                    });
+                    })
+                {
+                    Aborted = reason =>
+                    {
+                        if (!_actionSessions.Complete(TrayActionIds.SequentialCopyPaste, session)) return;
+                        RebuildMenu();
+                        ToastWindow.ShowToast("順番貼り付けを停止しました", reason);
+                    }
+                };
 
                 if (!_actionSessions.TryStart(
                     TrayActionIds.SequentialCopyPaste,
@@ -248,16 +265,16 @@ namespace MyTaskTray
                 {
                     session.Dispose();
                     ToastWindow.ShowToast("作業ツールを開始できません", BuildActiveSessionBlockedReason());
-                    return;
+                    return false;
                 }
 
-                if (!session.Start())
+                if (!session.Start(plan))
                 {
                     _actionSessions.Complete(TrayActionIds.SequentialCopyPaste, session);
                     ToastWindow.ShowToast(
                         "連続コピー＆ペーストを開始できません",
                         "Windows のクリップボードまたはキー入力を監視できませんでした");
-                    return;
+                    return false;
                 }
             }
             catch (Exception)
@@ -267,10 +284,11 @@ namespace MyTaskTray
                 ToastWindow.ShowToast(
                     "連続コピー＆ペーストを開始できません",
                     "Windows のクリップボードまたはキー入力を監視できませんでした");
-                return;
+                return false;
             }
 
             RebuildMenu();
+            return true;
         }
 
         /// <summary>

@@ -29,6 +29,14 @@ internal sealed class SequentialCopyPasteQueue
         _items.Add(new SequentialCopyItem(++_nextId, value));
     }
 
+    public bool TryLoad(WorkflowList values)
+    {
+        if (_items.Count != 0 || values.Items.Count == 0 || Phase != SequentialCopyPastePhase.Capturing)
+            return false;
+        foreach (var item in values.Items) Capture(item.Value);
+        return TryBeginPasting();
+    }
+
     public bool TryBeginPasting()
     {
         if (Phase != SequentialCopyPastePhase.Capturing || _items.Count == 0)

@@ -101,6 +101,7 @@ namespace MyTaskTray
             ForegroundApp appContext,
             string bulkHint)
         {
+            if (item.IsSnapshot) return item.SnapshotInfo;
             string raw = Truncate(item.Text, 200);
             DateTime now = DateTime.Now;
 
@@ -165,6 +166,15 @@ namespace MyTaskTray
             if (_actionSessions.HasActiveSession)
             {
                 ToastWindow.ShowToast("コピー項目を使用できません", BuildActiveSessionBlockedReason());
+                return;
+            }
+
+            if (item.Snapshot is { } snapshot)
+            {
+                if (!ClipboardService.RestoreRegistered(snapshot, _menuHost.Handle))
+                    ToastWindow.ShowToast("復元できませんでした", "保存データやクリップボードの使用状況を確認してください。");
+                else if (_settings.ShowCopyNotification)
+                    ToastWindow.ShowToast("コピーしました", item.Name);
                 return;
             }
 

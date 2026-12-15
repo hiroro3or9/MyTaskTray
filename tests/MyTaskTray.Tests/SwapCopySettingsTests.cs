@@ -69,6 +69,28 @@ public sealed class SwapCopySettingsTests
     }
 
     [Fact]
+    public void WorkflowSettingsTrackEditsAndSurviveSaving()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel vm = CreateViewModel();
+            vm.MarkSaved();
+            vm.SplitHotKey = "Ctrl+Alt+S";
+            Assert.True(vm.IsDirty);
+            vm.MarkSaved();
+            vm.JoinHotKey = "Ctrl+Alt+J";
+            Assert.True(vm.IsDirty);
+            vm.MarkSaved();
+            vm.RestoreSplitClipboard = false;
+            Assert.True(vm.IsDirty);
+            var saved = vm.ToSettings("", "", null);
+            Assert.Equal(vm.SplitHotKey, saved.SplitHotKey);
+            Assert.Equal(vm.JoinHotKey, saved.JoinHotKey);
+            Assert.False(saved.RestoreSplitClipboard);
+        });
+    }
+
+    [Fact]
     public void ChangingSwapCopyHotKeyMarksSettingsDirty()
     {
         RunOnStaThread(() =>

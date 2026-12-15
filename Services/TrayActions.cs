@@ -162,6 +162,8 @@ namespace MyTaskTray.Services
         public const string RemoveBlankLines = "remove-blank-lines";
         public const string JsonMinify = "json-minify";
         public const string JsonFormat = "json-format";
+        public const string Split = "split-paste";
+        public const string Join = "join";
         public const string SequentialCopyPaste = "sequential-copy-paste";
         public const string MultipleInput = "multiple-input";
     }

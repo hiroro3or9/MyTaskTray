@@ -61,10 +61,12 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Button Content="最後のコピーを取り消す" IsEnabled="{Binding CanEdit}"
+                    <Button Content="最後を取り消す" IsEnabled="{Binding CanEdit}"
                             Click="OnUndo" Padding="8,5" Margin="0,0,8,0" />
-                    <Button Grid.Column="1" Content="貼り付けへ →" IsEnabled="{Binding CanEdit}"
+                    <Button x:Name="JoinButton" Grid.Column="1" Content="まとめる" IsEnabled="{Binding CanEdit}" Click="OnJoin" Margin="0,0,8,0"/>
+                    <Button Grid.Column="2" Content="貼り付けへ →" IsEnabled="{Binding CanEdit}"
                             Click="OnBeginPasting" Style="{StaticResource AccentButton}" Focusable="False" />
                 </Grid>
                 <Expander x:Name="Details" Header="収集した内容を確認" Margin="0,12,0,0" Focusable="False"

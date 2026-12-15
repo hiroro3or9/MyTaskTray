@@ -16,7 +16,7 @@ namespace MyTaskTray
         /// <summary>通知に載せる、入れ替えた内容の見出しの長さ。</summary>
         private const int SwapCopyPreviewLength = 40;
 
-        private GlobalHotKey? _swapCopyHotKey;
+
 
         /// <summary>
         /// 実行中かどうか。1 回の入れ替えのあいだキーを送るため、
@@ -24,50 +24,7 @@ namespace MyTaskTray
         /// </summary>
         private bool _swapCopyRunning;
 
-        /// <summary>
-        /// 設定されている場合だけ Swap コピー用のホットキーを登録する。
-        /// 空欄は明示的な無効状態で、他アプリのキーを既定で奪わない。
-        /// </summary>
-        private void RegisterSwapCopyHotKey()
-        {
-            _swapCopyHotKey?.Dispose();
-            _swapCopyHotKey = null;
 
-            string configured = _settings.SwapCopyHotKey?.Trim() ?? string.Empty;
-            if (string.IsNullOrEmpty(configured))
-            {
-                return;
-            }
-
-            if (!HotKeyGesture.TryParse(configured, out HotKeyGesture gesture, out string error))
-            {
-                ToastWindow.ShowToast("Swap コピーのホットキーが不正です", error);
-                return;
-            }
-
-            try
-            {
-                _swapCopyHotKey = new GlobalHotKey(
-                    gesture, RunSwapCopy, GlobalHotKeyIds.SwapCopy);
-
-                if (_swapCopyHotKey.IsRegistered)
-                {
-                    return;
-                }
-
-                _swapCopyHotKey.Dispose();
-                _swapCopyHotKey = null;
-            }
-            catch (Exception)
-            {
-                _swapCopyHotKey?.Dispose();
-                _swapCopyHotKey = null;
-            }
-
-            ToastWindow.ShowToast(
-                "Swap コピーのホットキーを登録できません",
-                $"{gesture.DisplayName} は別のアプリで使用されている可能性があります");
-        }
 
         /// <summary>
         /// ホットキーから呼ばれる入口。

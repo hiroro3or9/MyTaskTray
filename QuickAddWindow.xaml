@@ -15,7 +15,7 @@
             BorderBrush="{DynamicResource Brush.Border}"
             BorderThickness="1">
         <StackPanel>
-            <TextBlock Text="クリップボードを項目に追加" FontWeight="SemiBold" Margin="0,0,0,10" />
+            <TextBlock x:Name="Heading" Text="クリップボードを項目に追加" FontWeight="SemiBold" Margin="0,0,0,10" />
 
             <TextBlock Text="メニューに表示する名前" Style="{StaticResource FieldLabel}" />
             <TextBox x:Name="NameBox" MaxLength="120" />
@@ -101,7 +101,7 @@
             </Popup>
 
             <TextBlock Margin="0,12,0,4" Style="{StaticResource FieldLabel}"
-                       Text="登録される文字列" />
+                       x:Name="PreviewHeading" Text="登録される文字列" />
             <Border Padding="9,7" CornerRadius="6"
                     Background="{DynamicResource Brush.Surface.Alt}"
                     BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">

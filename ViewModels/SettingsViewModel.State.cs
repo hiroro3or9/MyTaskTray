@@ -36,6 +36,9 @@ namespace MyTaskTray.ViewModels
                 SequentialCaptureTrigger = SequentialCaptureTrigger,
                 MenuHotKey = normalizedMenuHotKey,
                 SwapCopyHotKey = normalizedSwapCopyHotKey,
+                SplitHotKey = SplitHotKey.Trim(),
+                JoinHotKey = JoinHotKey.Trim(),
+                RestoreSplitClipboard = RestoreSplitClipboard,
                 ActionStates = actionStates,
                 SprintAnchorDate = validatedSprint?.AnchorDate,
                 SprintLengthDays = validatedSprint?.LengthDays ?? 14,
@@ -115,6 +118,7 @@ namespace MyTaskTray.ViewModels
             return item.Name.Contains(_filterText, StringComparison.CurrentCultureIgnoreCase)
                 || item.ExpansionTrigger.Contains(_filterText, StringComparison.OrdinalIgnoreCase)
                 || item.Text.Contains(_filterText, StringComparison.CurrentCultureIgnoreCase)
+                || item.SnapshotInfo.Contains(_filterText, StringComparison.CurrentCultureIgnoreCase)
                 || item.Category.Contains(_filterText, StringComparison.CurrentCultureIgnoreCase)
                 || item.ClipboardPattern.Contains(_filterText, StringComparison.CurrentCultureIgnoreCase)
 
