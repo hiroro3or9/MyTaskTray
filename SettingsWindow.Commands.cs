@@ -226,12 +226,21 @@ namespace MyTaskTray
             AppSettings settings = _vm.ToSettings(
                 normalizedMenuHotKey, normalizedSwapCopyHotKey, validatedSprint);
 
+            string? conflict = WorkflowKeys.Validate(settings);
+            if (conflict != null)
+            {
+                MessageBox.Show(this, conflict, "ホットキー", MessageBoxButton.OK, MessageBoxImage.Warning);
+                HotKeyPopup.IsOpen = true;
+                return false;
+            }
+
             // 設定画面を開いている間にトレイからコピーされて進んだ連番を取り込む
             AdoptExternalSequenceValues(settings);
 
             try
             {
-                SettingsStore.Save(settings);
+                if (SaveWithKeys == null) SettingsStore.Save(settings);
+                else if (!SaveWithKeys(settings)) return false;
                 Saved = true;
                 _vm.MarkSaved();
                 return true;
@@ -258,7 +267,7 @@ namespace MyTaskTray
                 // 表示名が空の項目はコピー文字列を名前として使う
                 if (!item.IsSeparator && string.IsNullOrWhiteSpace(item.Name))
                 {
-                    item.Name = item.Text.Trim();
+                    item.Name = item.IsSnapshot ? "クリップボードの内容" : item.Text.Trim();
                 }
 
                 // 見た目で区別できない前後の空白でカテゴリが分かれないようにする

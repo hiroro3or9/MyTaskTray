@@ -46,9 +46,18 @@ namespace MyTaskTray
             string text,
             bool escaped,
             IReadOnlyList<ClipCategory> categories,
-            string initialCategory)
+            string initialCategory,
+            IEnumerable<string>? formats = null)
         {
             InitializeComponent();
+
+            if (formats != null)
+            {
+                Title = Heading.Text = "クリップボードをそのまま登録";
+                PreviewHeading.Text = "登録内容のプレビュー";
+                EscapeHint.Text = $"保存形式　{string.Join(" / ", formats)}\n対応形式のみ設定ファイルに暗号化せず保存します。内容は編集できません。";
+                EscapeHint.Visibility = Visibility.Visible;
+            }
 
             ItemName = TemplateEngine.ToSingleLine(text, DefaultNameMaxLength);
             NameBox.Text = ItemName;

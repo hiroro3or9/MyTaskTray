@@ -169,15 +169,16 @@ namespace MyTaskTray.Services
         /// <summary>
         /// クリップボードと入力の監視を始める。どれかを登録できなければ false。
         /// </summary>
-        public bool Start()
+        public bool Start(PastePlan? plan = null)
         {
             if (_disposed || _listening || _keyboardHook != IntPtr.Zero)
             {
                 return false;
             }
 
-            _listening = AddClipboardFormatListener(_source.Handle);
-            if (!_listening)
+            _plan = plan;
+            if (plan == null) _listening = AddClipboardFormatListener(_source.Handle);
+            if (plan == null ? !_listening : !Queue.TryLoad(plan.List) || !plan.Clipboard.Current)
             {
                 Dispose();
                 return false;
@@ -195,7 +196,7 @@ namespace MyTaskTray.Services
                 return false;
             }
 
-            if (_mouseProc is not null)
+            if (plan == null && _mouseProc is not null)
             {
                 _mouseHook = SetWindowsHookEx(
                     WhMouseLl,
@@ -265,7 +266,7 @@ namespace MyTaskTray.Services
             IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (message != WmClipboardUpdate
-                || !_listening
+                || Paused || !_listening
                 || Phase != SequentialCopyPastePhase.Capturing
                 || _handlingClipboard
                 || _disposed)
@@ -320,7 +321,7 @@ namespace MyTaskTray.Services
 
         private IntPtr KeyboardHookProc(int code, IntPtr wParam, IntPtr lParam)
         {
-            if (code < 0 || _disposed)
+            if (code < 0 || _disposed || Paused)
             {
                 return CallNextHookEx(_keyboardHook, code, wParam, lParam);
             }
@@ -335,6 +336,11 @@ namespace MyTaskTray.Services
                 }
 
                 int message = wParam.ToInt32();
+                if (_plan != null && data.VirtualKey == 0x1B && message == WmKeyDown && !_completionPending)
+                {
+                    Abort("未送信の項目を破棄しました。");
+                    return new IntPtr(1);
+                }
 
                 // V は貼り付けの判定に使うので、ここから先の分岐に回す。
                 // その結果、Ctrl を伴わない「v」の入力だけは「操作した直後」の
@@ -362,7 +368,7 @@ namespace MyTaskTray.Services
                 // キーリピートで 1 回の長押しが複数件の貼り付けにならないようにする。
                 if (_pasteKeyDown)
                 {
-                    return CallNextHookEx(_keyboardHook, code, wParam, lParam);
+                    return _plan != null ? new IntPtr(1) : CallNextHookEx(_keyboardHook, code, wParam, lParam);
                 }
 
                 _pasteKeyDown = true;
@@ -388,7 +394,29 @@ namespace MyTaskTray.Services
                 }
 
                 string value = Queue.Next!.Value;
-                if (!ClipboardService.TryCopy(value))
+                var target = _plan == null ? default : TextExpansionTarget.Capture();
+                if (_plan != null)
+                {
+                    if (_waitingTab || IsShiftDown() || IsKeyDown(0x12) || IsKeyDown(0x5B) || IsKeyDown(0x5C))
+                        return new IntPtr(1);
+                    if (target == default || (_destination != IntPtr.Zero && _destination != target.Window))
+                    {
+                        PostIfActive(() => ToastWindow.ShowToast("送出を保留しました", "元の入力先に戻るか、トレイで貼り付け先を変更してください。"));
+                        return new IntPtr(1);
+                    }
+                    if (!_plan.Clipboard.Write(value, _source.Handle))
+                    {
+                        Abort("別のコピーまたは書き込み失敗を検出しました。");
+                        return new IntPtr(1);
+                    }
+                    if (target != TextExpansionTarget.Capture())
+                    {
+                        Abort("貼り付け先が変わりました。");
+                        return new IntPtr(1);
+                    }
+                    _destination = target.Window;
+                }
+                else if (!ClipboardService.TryCopy(value))
                 {
                     // 古いクリップボード内容が貼られるほうが危険なので、この Ctrl+V は止める。
                     PostIfActive(_pasteFailed);
@@ -401,6 +429,12 @@ namespace MyTaskTray.Services
                 SequentialPasteProgress progress = new(PastedCount, CapturedCount, value);
                 bool isLast = PastedCount >= CapturedCount;
                 _completionPending = isLast;
+                if (_plan != null)
+                {
+                    _waitingTab = NeedsTab(_plan.AutoTab, progress.RemainingCount);
+                    PostIfActive(() => FinishStep(progress, target));
+                    return value.Length == 0 ? new IntPtr(1) : CallNextHookEx(_keyboardHook, code, wParam, lParam);
+                }
 
                 // フックから戻る前にメニュー再構築や通知表示をすると、貼り付け先への
                 // V キー配送を遅らせる。進捗通知と終了処理は戻った直後に行う。
@@ -481,7 +515,7 @@ namespace MyTaskTray.Services
             // 応答が LowLevelHooksTimeout を超えると Windows にフックを外される
             // （外れても通知は来ない）。wParam だけを見て早く帰る。
             int message = wParam.ToInt32();
-            if (code < 0 || _disposed || message == WmMouseMove || !IsButtonMessage(message))
+            if (code < 0 || _disposed || Paused || message == WmMouseMove || !IsButtonMessage(message))
             {
                 return CallNextHookEx(_mouseHook, code, wParam, lParam);
             }
@@ -511,6 +545,72 @@ namespace MyTaskTray.Services
             or 0x0204 or 0x0205  // WM_RBUTTONDOWN / WM_RBUTTONUP
             or 0x0207 or 0x0208  // WM_MBUTTONDOWN / WM_MBUTTONUP
             or 0x020B or 0x020C; // WM_XBUTTONDOWN / WM_XBUTTONUP
+
+        private PastePlan? _plan;
+        private IntPtr _destination;
+        private bool _waitingTab;
+        public bool CanRetarget => _plan != null && _destination != IntPtr.Zero
+            && !_completionPending && !_waitingTab && !_disposed;
+
+        public void Retarget()
+        {
+            if (CanRetarget) _destination = IntPtr.Zero;
+        }
+        public Action<string>? Aborted { get; init; }
+        public bool Paused { get; private set; }
+
+        public void Pause(bool pause)
+        {
+            if (_disposed) return;
+            Paused = pause;
+            ClearCopyIntent();
+            _pasteKeyDown = false;
+            if (pause) _timer.Stop();
+            else RestartTimer();
+        }
+
+        private void Abort(string reason)
+        {
+            _completionPending = true;
+            PostIfActive(async () =>
+            {
+                while (!_disposed && _pasteKeyDown) await Task.Delay(30);
+                if (_disposed) return;
+                Dispose();
+                Aborted?.Invoke(reason);
+            });
+        }
+
+        internal static bool NeedsTab(bool enabled, int remaining) => enabled && remaining > 0;
+
+        private async void FinishStep(SequentialPasteProgress progress, TextExpansionTarget target)
+        {
+            if (progress.RemainingCount == 0)
+            {
+                // 貼り付け先の読み取りと、長押しの終了を待ってから復元する。
+                await Task.Delay(350);
+                while (!_disposed && _pasteKeyDown) await Task.Delay(30);
+                NotifyPaste(progress, true);
+                return;
+            }
+            NotifyPaste(progress, false);
+            if (!_waitingTab) return;
+            for (int i = 0; i < 100; i++)
+            {
+                await Task.Delay(25);
+                if (_disposed || _completionPending) return;
+                if (target != TextExpansionTarget.Capture() || !_plan!.Clipboard.Current) break;
+                if (_pasteKeyDown || IsControlDown()) continue;
+                if (InputInjector.TrySendTab())
+                {
+                    _waitingTab = false;
+                    return;
+                }
+                break;
+            }
+            _waitingTab = false;
+            ToastWindow.ShowToast("Tab を送信しませんでした", "次の入力欄を選択してください。");
+        }
 
         private void NotifyPaste(SequentialPasteProgress progress, bool isLast)
         {
@@ -679,6 +779,7 @@ namespace MyTaskTray.Services
 
             StopMouseHook();
 
+            _plan?.Clipboard.Restore(_source.Handle);
             DisposeSource();
         }
 

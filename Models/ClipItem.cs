@@ -299,7 +299,8 @@ namespace MyTaskTray.Models
         /// <summary>一覧の 2 行目に出すコピー文字列のプレビュー。</summary>
         [JsonIgnore]
         public string TextPreview
-            => string.IsNullOrEmpty(Text) ? "(空)" : TemplateEngine.ToSingleLine(Text, 60);
+            => IsSnapshot ? "そのまま登録　" + TemplateEngine.ToSingleLine(SnapshotInfo, 60)
+                : string.IsNullOrEmpty(Text) ? "(空)" : TemplateEngine.ToSingleLine(Text, 60);
 
         /// <summary>設定画面の一覧に出す表示用テキスト。</summary>
         [JsonIgnore]
@@ -341,9 +342,26 @@ namespace MyTaskTray.Models
         /// <summary>連番を初期値へ戻す。</summary>
         public void ResetSequence() => SequenceValue = InitialSequenceValue;
 
+        // 登録時に確定し、編集画面では読み取り専用。複製時にもバイト列を共有する。
+        [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        internal Dictionary<string, byte[]>? Snapshot { get; init; }
+
+        [JsonIgnore]
+        public bool IsSnapshot => Snapshot != null;
+
+        [JsonIgnore]
+        public bool IsTemplate => !IsSnapshot;
+
+        [JsonIgnore]
+        public string SnapshotInfo => Snapshot == null ? string.Empty
+            : ClipboardService.IsValidSnapshot(Snapshot)
+                ? $"保存形式　{string.Join(" / ", Snapshot.Keys)}\n{ClipboardService.SnapshotPreview(Snapshot)}"
+                : "保存データが無効です。再登録してください。";
+
         public ClipItem Clone() => new()
         {
             Id = Id,
+            Snapshot = Snapshot,
             Name = Name,
             ExpansionTrigger = ExpansionTrigger,
             Text = Text,

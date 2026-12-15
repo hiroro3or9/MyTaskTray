@@ -19,6 +19,7 @@ namespace MyTaskTray
     /// </summary>
     public partial class SettingsWindow : Window
     {
+        internal Func<AppSettings, bool>? SaveWithKeys { get; set; }
         private readonly SettingsViewModel _vm;
         private readonly DispatcherTimer _previewTimer;
         // XAML の初期化中に TextChanged が走ることがあるため、null を許容する

@@ -153,6 +153,9 @@ namespace MyTaskTray.ViewModels
             SettingsStructure.ApplyLayoutOrder(settings);
 
             Version = settings.Version;
+            _split = settings.SplitHotKey ?? "";
+            _join = settings.JoinHotKey ?? "";
+            _restore = settings.RestoreSplitClipboard;
             _categories = [.. settings.Categories.Select(category => category.Clone())];
             _appContext = appContext;
             _showCopyNotification = settings.ShowCopyNotification;
@@ -263,6 +266,20 @@ namespace MyTaskTray.ViewModels
         }
 
         public int Version { get; }
+
+        private string _split, _join;
+        private bool _restore;
+        public string SplitHotKey { get => _split; set => SetWorkflowOption(ref _split, value); }
+        public string JoinHotKey { get => _join; set => SetWorkflowOption(ref _join, value); }
+        public bool RestoreSplitClipboard { get => _restore; set => SetWorkflowOption(ref _restore, value); }
+
+        private void SetWorkflowOption<T>(ref T field, T value, [CallerMemberName] string? name = null)
+        {
+            if (EqualityComparer<T>.Default.Equals(field, value)) return;
+            field = value;
+            IsDirty = true;
+            OnPropertyChanged(name);
+        }
 
         public ObservableCollection<ClipItem> Items { get; }
 

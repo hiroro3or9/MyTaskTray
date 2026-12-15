@@ -51,6 +51,8 @@ namespace MyTaskTray.Services
         /// <summary>Ctrl+V を送る。すべての入力を送れたら true。</summary>
         public static bool TrySendPaste() => TrySendControlShortcut(VkV);
 
+        public static bool TrySendTab() => !ModifierKeys.Any(IsKeyDown) && Send([KeyDown(9), KeyUp(9)]);
+
         /// <summary>合図の削除と貼り付けをひとまとまりで送る。本文の改行は Enter キーにしない。</summary>
         public static bool TryReplaceTrigger(int length)
         {

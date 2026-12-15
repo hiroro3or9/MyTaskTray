@@ -100,15 +100,22 @@ namespace MyTaskTray.Services
 
             // 手で書き足した項目の ID、旧形式のカテゴリ名、新しいレイアウトを整える。
             // 書き戻しておかないと読むたびに別 ID になり、配置や連番の突き合わせが働かない。
+            int previous = loaded.Version;
             if (SettingsStructure.Normalize(loaded))
             {
                 try
                 {
+                    if (previous < AppSettings.CurrentVersion)
+                    {
+                        string backup = filePath + $".v{previous}.bak";
+                        if (File.Exists(backup)) backup += "." + Guid.NewGuid().ToString("N");
+                        File.Copy(filePath, backup);
+                    }
                     Save(loaded, filePath);
                 }
                 catch (Exception)
                 {
-                    // 採番を保存できなくても、この起動のあいだは動作する
+                    if (previous < AppSettings.CurrentVersion) loaded.IsFallback = true;
                 }
             }
 
@@ -176,6 +183,7 @@ namespace MyTaskTray.Services
         /// <summary>指定パスへ設定を保存する。一時ファイル経由の置き換え規則は公開経路と同じ。</summary>
         internal static void Save(AppSettings settings, string filePath)
         {
+            if (settings.IsFallback) throw new InvalidOperationException("読み込みに失敗した設定は上書きできません。");
             SettingsStructure.Normalize(settings);
 
             string directoryPath = Path.GetDirectoryName(filePath)

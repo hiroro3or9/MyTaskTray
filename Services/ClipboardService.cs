@@ -22,7 +22,7 @@ namespace MyTaskTray.Services
     /// クリップボードの読み書きを行う。
     /// 他プロセスがクリップボードをロックしている場合があるため、失敗時は少し待って再試行する。
     /// </summary>
-    public static class ClipboardService
+    public static partial class ClipboardService
     {
         private const int MaxAttempts = 5;
         private const int RetryDelayMs = 80;

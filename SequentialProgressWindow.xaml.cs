@@ -18,6 +18,9 @@ public partial class SequentialProgressWindow : Window
     private HwndSource? _source;
     private bool _positioning;
 
+    internal event Action? JoinRequested;
+    internal void ShowJoin(bool show) => JoinButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    private void OnJoin(object sender, RoutedEventArgs e) => JoinRequested?.Invoke();
     internal event Action? UndoRequested;
     internal event Action? BeginPastingRequested;
     internal event Action? CancelRequested;

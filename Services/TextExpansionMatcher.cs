@@ -35,7 +35,7 @@ internal sealed class TextExpansionMatcher
                 error = "呼び出し文字列は ; で始まる 2～32 文字にしてください。続けて使えるのは半角英数字・_・- です。";
                 return false;
             }
-            if (item.IsSeparator || item.Format != ClipFormat.Plain || item.UsesInputs || item.UsesChoices
+            if (item.IsSeparator || item.IsSnapshot || item.Format != ClipFormat.Plain || item.UsesInputs || item.UsesChoices
                 || item.ClipboardCondition != ClipboardMatchKind.Always || item.ApplyToEachLine)
             {
                 error = "自動展開は通常のテキスト項目で使えます。書式・入力／選択肢・クリップボード条件・複数行への適用を外してください。";

@@ -19,14 +19,14 @@ internal sealed class SequentialProgressViewModel
         string? value = (IsCapturing ? queue.LastCaptured : queue.Next)?.Value;
         Preview = value is null
             ? IsCapturing ? "コピーすると、ここに内容が表示されます" : "すべての内容を送りました"
-            : TemplateEngine.ToSingleLine(value, 180);
+            : value.Length == 0 ? "空欄（書き込まずに次へ）" : TemplateEngine.ToSingleLine(value, 180);
         Hint = IsCapturing
             ? "貼り付け先で Ctrl+V を押すと、1 件目から貼り付けます。"
             : $"Ctrl+V で次へ · 残り {TotalCount - PastedCount} 件";
         Items = queue.Items.Select((item, index) => new SequentialProgressRow(
             item.Id,
             index < PastedCount ? "✓" : (index + 1).ToString(),
-            TemplateEngine.ToSingleLine(item.Value, 160),
+            item.Value.Length == 0 ? "空欄" : TemplateEngine.ToSingleLine(item.Value, 160),
             !IsCapturing && index == PastedCount,
             IsCapturing,
             IsCapturing && index > 0,

@@ -8,7 +8,11 @@ namespace MyTaskTray.Models
     /// </summary>
     public class AppSettings
     {
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
+
+        public string SplitHotKey { get; set; } = "";
+        public string JoinHotKey { get; set; } = "";
+        public bool RestoreSplitClipboard { get; set; } = true;
 
         /// <summary>
         /// 設定ファイルを読めず、既定値で代用しているかどうか。
@@ -150,6 +154,10 @@ namespace MyTaskTray.Models
         public AppSettings Clone() => new()
         {
             Version = Version,
+            SplitHotKey = SplitHotKey,
+            JoinHotKey = JoinHotKey,
+            RestoreSplitClipboard = RestoreSplitClipboard,
+            IsFallback = IsFallback,
             ShowCopyNotification = ShowCopyNotification,
             SequentialCaptureTrigger = SequentialCaptureTrigger,
             MenuHotKey = MenuHotKey,
