@@ -230,6 +230,8 @@ namespace MyTaskTray
                         }
 
                         int total = session?.CapturedCount ?? 0;
+                        RecordUsage(plan?.SetId != null ? "set:" + plan.SetId :
+                            "tool:" + (plan == null ? TrayActionIds.SequentialCopyPaste : TrayActionIds.Split));
                         _actionSessions.Complete(TrayActionIds.SequentialCopyPaste, session);
                         RebuildMenu();
                         ToastWindow.ShowToast(

@@ -1,0 +1,41 @@
+<Window x:Class="MyTaskTray.ExampleRulesWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="例からルールを作成" Width="800" Height="620"
+        MinWidth="600" MinHeight="490" WindowStartupLocation="CenterScreen" FontFamily="Yu Gothic UI" FontSize="13"
+        Background="{DynamicResource Brush.Window.Bg}" Foreground="{DynamicResource Brush.Text}">
+    <DockPanel Margin="18">
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Button Name="Add" Click="AddPair" Content="例を追加"/>
+            <TextBlock Text="左に変換前、右に変換後を入力してください。最大 20 組です。" VerticalAlignment="Center" Margin="10,0"/>
+        </WrapPanel>
+        <ScrollViewer DockPanel.Dock="Top" MaxHeight="160" VerticalScrollBarVisibility="Auto">
+            <StackPanel Name="Pairs"/>
+        </ScrollViewer>
+        <TextBlock Name="Status" DockPanel.Dock="Top" Margin="0,8" TextWrapping="Wrap"/>
+        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="キャンセル" IsCancel="True"/>
+            <Button Content="手動で作成" Click="Manual" Margin="8,0"/>
+            <Button Name="Submit" Content="設定画面に追加" Click="Accept" Style="{StaticResource AccentButton}" IsEnabled="False"/>
+        </WrapPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+            <ListBox Name="Candidates" DisplayMemberPath="Label" SelectionChanged="Choose"
+                     Background="{DynamicResource Brush.Surface}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Border}"/>
+            <ScrollViewer Grid.Column="1" Margin="14,0,0,0" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="保存される条件・本文" FontWeight="SemiBold"/>
+                    <TextBox Name="Details" IsReadOnly="True" TextWrapping="Wrap" Margin="0,4"/>
+                    <TextBlock Name="Fixed" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold"/>
+                    <TextBlock Text="各例の結果" Margin="0,8,0,4"/>
+                    <TextBox Name="Results" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="80" VerticalScrollBarVisibility="Auto"/>
+                    <TextBlock Text="別の入力で試す" Margin="0,8,0,4"/>
+                    <TextBox Name="Sample" MaxLength="4096" TextChanged="SampleChanged" AcceptsReturn="True"/>
+                    <TextBlock Name="Output" TextWrapping="Wrap" Margin="0,6"/>
+                    <TextBlock Text="名前" Margin="0,4"/>
+                    <TextBox Name="RuleName"/>
+                    <TextBlock Text="カテゴリ" Margin="0,4"/>
+                    <TextBox Name="Category"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</Window>

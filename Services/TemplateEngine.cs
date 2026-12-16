@@ -20,6 +20,8 @@ namespace MyTaskTray.Services
     /// </summary>
     public sealed record ExpandValues
     {
+        internal IReadOnlyDictionary<string, string>? Fields { get; init; }
+        internal IReadOnlyDictionary<string, string>? Variables { get; init; }
         /// <summary>
         /// <c>{clip}</c> が現れたときに呼ばれ、クリップボードの文字列を返す関数。
         /// null の場合、<c>{clip}</c> は書いたままの文字列として残す。
@@ -266,6 +268,8 @@ namespace MyTaskTray.Services
             string? appName,
             string? appTitle)
         {
+            public IReadOnlyDictionary<string, string>? Fields { get; init; }
+            public IReadOnlyDictionary<string, string>? Variables { get; init; }
             private string? _clipboard;
 
             public DateTime Now { get; } = now;
@@ -328,6 +332,8 @@ namespace MyTaskTray.Services
                     values.AppName,
                     values.AppTitle)
                 {
+                    Fields = values.Fields,
+                    Variables = values.Variables,
                     ValueTransform = values.ValueTransform,
                 },
                 0,
@@ -712,6 +718,10 @@ namespace MyTaskTray.Services
 
         private static string ExpandToken(string inner, string original, ExpandContext context, int depth)
         {
+            if (context.Fields != null && ParseForm(inner, 1) is { } field)
+                return context.Fields.TryGetValue(field.Name, out var answer) ? answer : original;
+            if (context.Variables != null && VariableKey(inner) is { } key)
+                return context.Variables.TryGetValue(key, out var value) ? value : original;
             // 置換後の文字列には半角スペースだけを指定することもあるため、
             // 従来トークン用の Trim() より先に振り分け、末尾の空白を失わないようにする。
             if (TryGetTextTransformBody(inner, out bool useRegex, out string transformBody))
@@ -1056,6 +1066,7 @@ namespace MyTaskTray.Services
             }
             catch (Exception)
             {
+                if (context.Fields != null) throw new FormatException("計算式と数値欄を確認してください。");
                 // 式が誤っていればそのまま残し、コピー結果から気付けるようにする
                 return original;
             }

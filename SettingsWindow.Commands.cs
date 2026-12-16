@@ -19,6 +19,17 @@ namespace MyTaskTray
     {
         private void OnCopyPreview(object sender, RoutedEventArgs e)
         {
+            if (_vm.SelectedItem is { } selected &&
+                VariableValues.Read(selected, _vm.FixedVariables) is { Missing.Count: > 0 })
+            {
+                MessageBox.Show(this, "未登録の変数があります。検索パレットで入力してからコピーしてください。");
+                return;
+            }
+            if (_vm.SelectedItem is { UseForms: true })
+            {
+                MessageBox.Show(this, "穴埋め式テンプレートは保存後にトレイまたは検索パレットから入力してください。");
+                return;
+            }
             if (_vm.SelectedItem is { UsesInputs: true })
             {
                 MessageBox.Show(
@@ -174,6 +185,17 @@ namespace MyTaskTray
                 return false;
             }
 
+            foreach (var item in _vm.Items.Where(i => i.UseForms && !i.IsSeparator))
+            {
+                try { TemplateEngine.FormFields(item.Text); }
+                catch (FormatException error)
+                {
+                    ClearFilter();
+                    _vm.SelectedItem = item;
+                    MessageBox.Show(this, error.Message);
+                    return false;
+                }
+            }
             if (!TextExpansionMatcher.TryValidate(_vm.Items, out ClipItem? expansionItem, out string expansionError))
             {
                 MessageBox.Show(expansionError, "自動展開の設定を保存できません", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -226,6 +248,11 @@ namespace MyTaskTray
             AppSettings settings = _vm.ToSettings(
                 normalizedMenuHotKey, normalizedSwapCopyHotKey, validatedSprint);
 
+            foreach (var set in settings.WorkSets)
+            {
+                try { new WorkSetEngine(set, settings).Validate(); }
+                catch (FormatException error) { MessageBox.Show(this, set.Name + "　" + error.Message); return false; }
+            }
             string? conflict = WorkflowKeys.Validate(settings);
             if (conflict != null)
             {

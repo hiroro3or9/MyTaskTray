@@ -75,6 +75,18 @@ public sealed class SwapCopySettingsTests
         {
             SettingsViewModel vm = CreateViewModel();
             vm.MarkSaved();
+            vm.MemoryHotKey = "Ctrl+Alt+M";
+            Assert.True(vm.IsDirty);
+            vm.FixedVariables["部署"] = "営業";
+            vm.MarkSaved();
+            vm.PaletteHotKey = "Ctrl+Alt+P";
+            Assert.True(vm.IsDirty);
+            vm.MarkSaved();
+            vm.ShowPalette = false;
+            vm.PaletteCenter = vm.PaletteCopyOnEnter = true;
+            vm.RestorePaletteClipboard = false;
+            Assert.True(vm.IsDirty);
+            vm.MarkSaved();
             vm.SplitHotKey = "Ctrl+Alt+S";
             Assert.True(vm.IsDirty);
             vm.MarkSaved();
@@ -83,10 +95,28 @@ public sealed class SwapCopySettingsTests
             vm.MarkSaved();
             vm.RestoreSplitClipboard = false;
             Assert.True(vm.IsDirty);
+            vm.MarkSaved();
+            vm.SelectionHotKey = "Ctrl+Alt+T";
+            Assert.True(vm.IsDirty);
+            vm.MarkSaved();
+            vm.RestoreSelectionClipboard = false;
+            Assert.True(vm.IsDirty);
+            vm.MarkSaved();
+            vm.SelectionRules = [new("user-1", "既定の置換", true, "abc", "def")];
+            Assert.True(vm.IsDirty);
             var saved = vm.ToSettings("", "", null);
+            Assert.Equal(vm.MemoryHotKey, saved.MemoryHotKey);
+            Assert.Equal("営業", saved.FixedVariables["部署"]);
+            Assert.Equal(vm.PaletteHotKey, saved.PaletteHotKey);
+            Assert.True(saved.PaletteCenter && saved.PaletteCopyOnEnter);
+            Assert.False(saved.ShowPalette || saved.RestorePaletteClipboard);
             Assert.Equal(vm.SplitHotKey, saved.SplitHotKey);
             Assert.Equal(vm.JoinHotKey, saved.JoinHotKey);
             Assert.False(saved.RestoreSplitClipboard);
+            Assert.False(saved.RestoreSelectionClipboard);
+            Assert.Equal(vm.SelectionHotKey, saved.SelectionHotKey);
+            Assert.Equal(vm.SelectionRules, saved.SelectionRules);
+            Assert.NotSame(vm.SelectionRules, saved.SelectionRules);
         });
     }
 

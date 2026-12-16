@@ -156,6 +156,27 @@ namespace MyTaskTray.ViewModels
             _split = settings.SplitHotKey ?? "";
             _join = settings.JoinHotKey ?? "";
             _restore = settings.RestoreSplitClipboard;
+            _restoreForm = settings.RestoreFormClipboard;
+            WorkSets = settings.WorkSets.Select(s => s.Copy()).ToList();
+            _repeatEnabled = settings.RepeatEnabled;
+            _repeatKeysOnly = settings.RepeatKeysOnly;
+            _repeatExcluded = settings.RepeatExcludedApps ?? "";
+            _repeatHotKey = settings.RepeatHotKey ?? "";
+            _workSetHotKey = settings.WorkSetHotKey ?? "";
+            _restoreWorkSet = settings.RestoreWorkSetClipboard;
+            _exampleHotKey = settings.ExampleHotKey ?? "";
+            _formHotKey = settings.FormHotKey ?? "";
+            _memoryHotKey = settings.MemoryHotKey ?? "";
+            FixedVariables = new(settings.FixedVariables, StringComparer.OrdinalIgnoreCase);
+            _paletteHotKey = settings.PaletteHotKey ?? "";
+            _showPalette = settings.ShowPalette;
+            _restorePaletteClipboard = settings.RestorePaletteClipboard;
+            _paletteCopyOnEnter = settings.PaletteCopyOnEnter;
+            _paletteCenter = settings.PaletteCenter;
+            PaletteFavorites = [.. settings.PaletteFavorites ?? []];
+            _selection = settings.SelectionHotKey ?? "";
+            _restoreSelection = settings.RestoreSelectionClipboard;
+            _rules = SelectionTransforms.Normalize(settings.SelectionRules);
             _categories = [.. settings.Categories.Select(category => category.Clone())];
             _appContext = appContext;
             _showCopyNotification = settings.ShowCopyNotification;
@@ -269,6 +290,48 @@ namespace MyTaskTray.ViewModels
 
         private string _split, _join;
         private bool _restore;
+        private bool _restoreForm;
+        public bool RestoreFormClipboard { get => _restoreForm; set => SetWorkflowOption(ref _restoreForm, value); }
+        internal List<WorkSet> WorkSets { get; set; }
+        private string _repeatHotKey, _repeatExcluded;
+        private bool _repeatEnabled, _repeatKeysOnly;
+        public string RepeatHotKey { get => _repeatHotKey; set => SetWorkflowOption(ref _repeatHotKey, value); }
+        public string RepeatExcludedApps { get => _repeatExcluded; set => SetWorkflowOption(ref _repeatExcluded, value); }
+        public bool RepeatEnabled { get => _repeatEnabled; set => SetWorkflowOption(ref _repeatEnabled, value); }
+        public bool RepeatKeysOnly { get => _repeatKeysOnly; set => SetWorkflowOption(ref _repeatKeysOnly, value); }
+        private string _workSetHotKey;
+        private bool _restoreWorkSet;
+        public bool RestoreWorkSetClipboard { get => _restoreWorkSet; set => SetWorkflowOption(ref _restoreWorkSet, value); }
+        public string WorkSetHotKey { get => _workSetHotKey; set => SetWorkflowOption(ref _workSetHotKey, value); }
+        private string _exampleHotKey;
+        public string ExampleHotKey { get => _exampleHotKey; set => SetWorkflowOption(ref _exampleHotKey, value); }
+        private string _formHotKey;
+        public string FormHotKey { get => _formHotKey; set => SetWorkflowOption(ref _formHotKey, value); }
+        private string _memoryHotKey;
+        public string MemoryHotKey { get => _memoryHotKey; set => SetWorkflowOption(ref _memoryHotKey, value); }
+        internal Dictionary<string, string> FixedVariables { get; }
+        internal void TemplateOptionsEdited()
+        {
+            IsDirty = true;
+            RefreshPreview();
+        }
+        private string _paletteHotKey;
+        private bool _showPalette;
+        private bool _restorePaletteClipboard;
+        private bool _paletteCopyOnEnter;
+        private bool _paletteCenter;
+        public string PaletteHotKey { get => _paletteHotKey; set => SetWorkflowOption(ref _paletteHotKey, value); }
+        public bool ShowPalette { get => _showPalette; set => SetWorkflowOption(ref _showPalette, value); }
+        public bool RestorePaletteClipboard { get => _restorePaletteClipboard; set => SetWorkflowOption(ref _restorePaletteClipboard, value); }
+        public bool PaletteCopyOnEnter { get => _paletteCopyOnEnter; set => SetWorkflowOption(ref _paletteCopyOnEnter, value); }
+        public bool PaletteCenter { get => _paletteCenter; set => SetWorkflowOption(ref _paletteCenter, value); }
+        internal HashSet<string> PaletteFavorites { get; set; }
+        private string _selection;
+        private bool _restoreSelection;
+        private List<SelectionRule> _rules;
+        public string SelectionHotKey { get => _selection; set => SetWorkflowOption(ref _selection, value); }
+        public bool RestoreSelectionClipboard { get => _restoreSelection; set => SetWorkflowOption(ref _restoreSelection, value); }
+        public List<SelectionRule> SelectionRules { get => _rules; set => SetWorkflowOption(ref _rules, value); }
         public string SplitHotKey { get => _split; set => SetWorkflowOption(ref _split, value); }
         public string JoinHotKey { get => _join; set => SetWorkflowOption(ref _join, value); }
         public bool RestoreSplitClipboard { get => _restore; set => SetWorkflowOption(ref _restore, value); }

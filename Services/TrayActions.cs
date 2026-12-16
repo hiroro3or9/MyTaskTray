@@ -164,6 +164,11 @@ namespace MyTaskTray.Services
         public const string JsonFormat = "json-format";
         public const string Split = "split-paste";
         public const string Join = "join";
+        public const string WorkSets = "work-sets";
+        public const string Examples = "example-rules";
+        public const string Memory = "temporary-memory";
+        public const string Palette = "search-palette";
+        public const string Selection = "selection-transform";
         public const string SequentialCopyPaste = "sequential-copy-paste";
         public const string MultipleInput = "multiple-input";
     }

@@ -451,6 +451,14 @@
 
                         <StackPanel Grid.Row="3">
 
+                            <WrapPanel Margin="0,0,0,8" Visibility="{Binding SelectedItem.IsTemplate, Converter={StaticResource BoolToVis}}">
+                                <CheckBox Content="穴埋め式テンプレート" IsChecked="{Binding SelectedItem.UseForms}" VerticalAlignment="Center"/>
+                                <Button Content="入力欄の設定..." Click="EditFields" Margin="12,0,0,0"/>
+                            </WrapPanel>
+                            <CheckBox Content="一時メモリ・固定変数を展開する" Margin="0,0,0,10"
+                                      Visibility="{Binding SelectedItem.IsTemplate, Converter={StaticResource BoolToVis}}"
+                                      IsChecked="{Binding SelectedItem.UseVariables}"
+                                      ToolTip="{}{memory:案件番号} と {var:部署} を使えます"/>
                             <Expander x:Name="TextExpansionExpander" Visibility="{Binding SelectedItem.IsTemplate, Converter={StaticResource BoolToVis}}" Header="文字入力で自動展開" Margin="0,0,0,10"
                                       Foreground="{DynamicResource Brush.Text}">
                                 <StackPanel Margin="10,6,10,0">
@@ -735,6 +743,20 @@
                     <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding SplitHotKey, UpdateSourceTrigger=PropertyChanged}"/>
                     <TextBlock Margin="0,8,0,4" Text="まとめる" FontWeight="SemiBold"/>
                     <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding JoinHotKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Margin="0,8,0,4" Text="選択文字列のその場変換" FontWeight="SemiBold"/>
+                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding SelectionHotKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Margin="0,8,0,4" Text="検索パレット" FontWeight="SemiBold"/>
+                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding PaletteHotKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Margin="0,8,0,4" Text="一時メモリ" FontWeight="SemiBold"/>
+                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding MemoryHotKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Margin="0,8,0,4" Text="穴埋め式テンプレート" FontWeight="SemiBold"/>
+                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding FormHotKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Margin="0,8,0,4" Text="例からルールを作成" FontWeight="SemiBold"/>
+                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding ExampleHotKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Margin="0,8,0,4" Text="作業セット" FontWeight="SemiBold"/>
+                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding WorkSetHotKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Margin="0,8,0,4" Text="繰り返しコピーの設定を開く" FontWeight="SemiBold"/>
+                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding RepeatHotKey, UpdateSourceTrigger=PropertyChanged}"/>
                     <TextBlock Style="{StaticResource Hint}" Text="メニューで非表示にしてもキーは有効です。"/>
                 </StackPanel>
                 </ScrollViewer>
@@ -752,8 +774,31 @@
                     <TextBlock Margin="0,4,0,10" Style="{StaticResource Hint}" TextWrapping="Wrap"
                                Text="チェックした機能を、下に示すメニューへ表示します。実行中の作業は、完了またはキャンセルまで先頭に表示されます。" />
 
+                    <CheckBox Content="選択範囲の置換後に元のクリップボードを復元" Margin="0,0,0,8"
+                              IsChecked="{Binding RestoreSelectionClipboard}"/>
+                    <Button Content="選択文字列の変換設定..." Click="EditSelectionRules" HorizontalAlignment="Left" Margin="0,0,0,10"/>
                     <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
+                            <StackPanel Name="RepeatSection" Margin="0,0,0,10">
+                                <TextBlock Text="繰り返しコピーの登録提案" FontWeight="SemiBold"/>
+                                <CheckBox Content="コピー操作後の文字列を端末内で集計する" IsChecked="{Binding RepeatEnabled}"/>
+                                <CheckBox Content="Ctrl+C などコピー系のキー操作だけを対象にする" IsChecked="{Binding RepeatKeysOnly}"/>
+                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+                                    Text="オフにするとマウスやキーの操作直後も対象です。30 分以内に同じ文字列を 5 回コピーすると「定型文に登録しますか？」と通知します。本文は記録せず、通知済みの印は当日中だけ保持します。"/>
+                                <TextBlock Text="除外するアプリ（例　app.exe, browser.exe）" Margin="0,6,0,3"/>
+                                <TextBox Text="{Binding RepeatExcludedApps, UpdateSourceTrigger=PropertyChanged}"/>
+                                <Button Content="今すぐ記録を消す" Click="ClearRepeat" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                            </StackPanel>
+                            <CheckBox Content="フォーム単独の貼り付け後にクリップボードを復元" IsChecked="{Binding RestoreFormClipboard}" Margin="0,0,0,6"/>
+                            <Button Content="作業セットを編集..." Click="EditWorkSets" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                            <CheckBox Content="作業セットの順番貼り付け後に復元" IsChecked="{Binding RestoreWorkSetClipboard}" Margin="0,0,0,8"/>
+                            <Button Content="固定変数を編集..." Click="EditFixedVariables" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                            <TextBlock Text="検索パレット" FontSize="14" FontWeight="SemiBold"/>
+                            <CheckBox Content="トレイメニューの先頭に表示" IsChecked="{Binding ShowPalette}"/>
+                            <CheckBox Content="Enter でコピー、Ctrl+Enter で貼り付け" IsChecked="{Binding PaletteCopyOnEnter}"/>
+                            <CheckBox Content="貼り付け後に元のクリップボードを復元" IsChecked="{Binding RestorePaletteClipboard}"/>
+                            <CheckBox Content="カーソルのある画面の中央に表示" IsChecked="{Binding PaletteCenter}"/>
+                            <Button Content="利用履歴を消去..." Click="ClearPaletteHistory" HorizontalAlignment="Left" Margin="0,6,0,12"/>
                             <StackPanel Visibility="{Binding HasWorkToolActionSettings, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="作業ツール" FontSize="14" FontWeight="SemiBold" />
                                 <TextBlock Margin="0,2,0,3" Style="{StaticResource Hint}" TextWrapping="Wrap"
@@ -852,6 +897,7 @@
                PreviewKeyDown="OnPopupPreviewKeyDown">
             <Border Style="{StaticResource PopupCard}" Width="470" Margin="10">
                 <DockPanel Margin="10">
+                    <Button DockPanel.Dock="Top" Content="穴埋め入力欄を挿入..." Click="InsertField" Margin="0,0,0,6"/>
                     <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
                         <TextBox x:Name="PlaceholderFilterBox" TextChanged="OnPlaceholderFilterChanged" />
                         <TextBlock x:Name="PlaceholderFilterHint" Text="差し込みを検索（日付、計算、連番 など）"

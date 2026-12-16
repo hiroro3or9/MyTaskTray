@@ -35,6 +35,9 @@ namespace MyTaskTray.Services
         private readonly HwndSource _source;
         private readonly DispatcherTimer _timer;
 
+        internal bool ProtectSource { get; init; }
+        internal uint LastAcceptedSequence { get; private set; }
+
         private int _index;
         private bool _listening;
         private bool _handling;
@@ -109,7 +112,10 @@ namespace MyTaskTray.Services
             _handling = true;
             try
             {
-                string value = ClipboardService.GetText();
+                uint sequence = ProtectSource ? ClipboardService.GetSequenceNumber() : 0;
+                string value = !ProtectSource ? ClipboardService.GetText()
+                    : ClipboardService.TryReadForCapture(out var captured) == ClipboardReadResult.Text
+                        && WorkflowClipboard.Matches(sequence, ClipboardService.GetSequenceNumber()) ? captured : "";
                 if (string.IsNullOrWhiteSpace(value))
                 {
                     RestartTimer();
@@ -129,6 +135,7 @@ namespace MyTaskTray.Services
                     }
                 }
 
+                LastAcceptedSequence = sequence;
                 _values[input.Name] = trimmed;
                 _index++;
 

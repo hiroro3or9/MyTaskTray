@@ -173,8 +173,25 @@ namespace MyTaskTray
             {
                 if (!ClipboardService.RestoreRegistered(snapshot, _menuHost.Handle))
                     ToastWindow.ShowToast("復元できませんでした", "保存データやクリップボードの使用状況を確認してください。");
-                else if (_settings.ShowCopyNotification)
-                    ToastWindow.ShowToast("コピーしました", item.Name);
+                else
+                {
+                    RecordUsage("item:" + item.Id);
+                    if (_settings.ShowCopyNotification) ToastWindow.ShowToast("コピーしました", item.Name);
+                }
+                return;
+            }
+
+            if (item.UseForms)
+            {
+                var target = _selectionTarget;
+                InvokeAfterMenuClose(() => StartPalette(target, appContext, item));
+                return;
+            }
+            if (item.UseVariables && TemplateEngine.VariableKeys(item.Text).Count > 0)
+            {
+                var sequence = ClipboardService.GetSequenceNumber();
+                var source = item.HasSmartCondition || TemplateEngine.ContainsClipboard(item.Text) ? clipboard() : "";
+                InvokeAfterMenuClose(() => CopyVariableItem(item, appContext, source, captures, sequence));
                 return;
             }
 
@@ -429,19 +446,7 @@ namespace MyTaskTray
             IReadOnlyList<IReadOnlyDictionary<string, string>> rows =
                 captures.Count > 0 ? captures : EmptyCaptureRows;
 
-            StringBuilder builder = new();
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (i > 0)
-                {
-                    builder.Append('\n');
-                }
-
-                builder.Append(TemplateEngine.Expand(
-                    item.Text, now, item.SequenceValue, values with { Matches = rows[i] }));
-            }
-
-            string value = builder.ToString();
+            string value = PaletteCatalog.ExpandRows(item, rows, now, values);
 
             if (!ClipboardService.TryCopy(value, item.Format))
             {
@@ -482,11 +487,22 @@ namespace MyTaskTray
                 }
             }
 
+            CommitItem(item);
+        }
+
+        private void CommitItem(ClipItem item)
+        {
+            RecordUsage("item:" + item.Id);
+            AdvanceSequence(item);
+        }
+
+        private void AdvanceSequence(ClipItem item)
+        {
             // 連番を使った場合はカウンターを進めて保存する
             if (item.UsesSequence)
             {
                 bool sequenceReset = item.AdvanceSequence();
-                TrySaveSettings();
+                if (!TrySaveSettings()) ToastWindow.ShowToast("連番を保存できません", "再起動後に同じ番号が使われる可能性があります。");
 
                 // 設定画面は開いた時点の複製を持っているため、進んだ番号は自動では伝わらない。
                 // 保存時に突き合わせるので値は失われないが、開いているあいだ

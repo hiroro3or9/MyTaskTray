@@ -39,6 +39,27 @@ namespace MyTaskTray.ViewModels
                 SplitHotKey = SplitHotKey.Trim(),
                 JoinHotKey = JoinHotKey.Trim(),
                 RestoreSplitClipboard = RestoreSplitClipboard,
+                RestoreFormClipboard = RestoreFormClipboard,
+                WorkSets = WorkSets.Select(s => s.Copy()).ToList(),
+                RepeatEnabled = RepeatEnabled,
+                RepeatKeysOnly = RepeatKeysOnly,
+                RepeatExcludedApps = RepeatExcludedApps.Trim(),
+                RepeatHotKey = RepeatHotKey.Trim(),
+                WorkSetHotKey = WorkSetHotKey.Trim(),
+                RestoreWorkSetClipboard = RestoreWorkSetClipboard,
+                ExampleHotKey = ExampleHotKey.Trim(),
+                FormHotKey = FormHotKey.Trim(),
+                MemoryHotKey = MemoryHotKey.Trim(),
+                FixedVariables = new(FixedVariables, StringComparer.OrdinalIgnoreCase),
+                PaletteHotKey = PaletteHotKey.Trim(),
+                ShowPalette = ShowPalette,
+                RestorePaletteClipboard = RestorePaletteClipboard,
+                PaletteCopyOnEnter = PaletteCopyOnEnter,
+                PaletteCenter = PaletteCenter,
+                PaletteFavorites = [.. PaletteFavorites],
+                SelectionHotKey = SelectionHotKey.Trim(),
+                RestoreSelectionClipboard = RestoreSelectionClipboard,
+                SelectionRules = [.. SelectionRules],
                 ActionStates = actionStates,
                 SprintAnchorDate = validatedSprint?.AnchorDate,
                 SprintLengthDays = validatedSprint?.LengthDays ?? 14,
@@ -245,6 +266,7 @@ namespace MyTaskTray.ViewModels
         {
             switch (e.PropertyName)
             {
+                case nameof(ClipItem.UseVariables):
                 case nameof(ClipItem.Text):
                     OnPropertyChanged(nameof(Preview));
                     OnPropertyChanged(nameof(IsSequenceVisible));

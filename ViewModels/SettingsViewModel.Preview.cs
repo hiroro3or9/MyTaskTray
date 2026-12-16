@@ -240,6 +240,7 @@ namespace MyTaskTray.ViewModels
 
                 ExpandValues values = new()
                 {
+                    Variables = VariableValues.Read(SelectedItem, FixedVariables)?.Resolved,
                     Clipboard = () => _clipboard,
                     Sprint = Sprint,
 

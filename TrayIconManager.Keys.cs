@@ -10,7 +10,14 @@ internal static class WorkflowKeys
         (GlobalHotKeyIds.Menu, "メニュー", s.MenuHotKey),
         (GlobalHotKeyIds.SwapCopy, "Swap コピー", s.SwapCopyHotKey),
         (0x4D56, "分割して貼り付け", s.SplitHotKey),
-        (0x4D57, "まとめる", s.JoinHotKey)
+        (0x4D57, "まとめる", s.JoinHotKey),
+        (0x4D5E, "繰り返しコピーの設定", s.RepeatHotKey),
+        (0x4D5D, "作業セット", s.WorkSetHotKey),
+        (0x4D5C, "例からルールを作成", s.ExampleHotKey),
+        (0x4D5B, "穴埋め式テンプレート", s.FormHotKey),
+        (0x4D5A, "一時メモリ", s.MemoryHotKey),
+        (0x4D59, "検索パレット", s.PaletteHotKey),
+        (0x4D58, "選択文字列のその場変換", s.SelectionHotKey)
     ];
 
     public static string? Validate(AppSettings settings)
@@ -70,7 +77,15 @@ public sealed partial class TrayIconManager
                     GlobalHotKeyIds.Menu => ShowMenuFromHotKey,
                     GlobalHotKeyIds.SwapCopy => RunSwapCopy,
                     0x4D56 => () => OpenList(false),
-                    _ => () => OpenList(true)
+                    0x4D57 => () => OpenList(true),
+                    0x4D5E => ShowRepeatSettings,
+                    0x4D5D => () => StartPalette(TextExpansionTarget.Capture(), setsOnly: true),
+                    0x4D5C => OpenExampleRules,
+                    0x4D5B => () => StartPalette(TextExpansionTarget.Capture(), formsOnly: true),
+                    0x4D5A => OpenMemory,
+                    0x4D59 => () => StartPalette(TextExpansionTarget.Capture()),
+                    0x4D58 => () => StartSelection(TextExpansionTarget.Capture()),
+                    _ => throw new InvalidOperationException("未登録の操作です。")
                 };
             }
             if (save) SettingsStore.Save(settings);

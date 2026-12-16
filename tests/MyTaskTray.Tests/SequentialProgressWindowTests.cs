@@ -36,6 +36,80 @@ public sealed class SequentialProgressWindowTests
                     {
                         Source = new Uri("/MyTaskTray;component/Themes/Controls.xaml", UriKind.Relative),
                     });
+                    RepeatNotice notice = new();
+                    Layout(notice);
+                    Assert.False(notice.ShowActivated);
+                    notice.Close();
+                    Models.WorkSet set = new() { Steps = [new() { Kind = Models.WorkStepKind.Template, Argument = "本文" },
+                        new() { Kind = Models.WorkStepKind.Copy }] };
+                    WorkSetEditor editor = new(new() { WorkSets = [set] });
+                    Layout(editor);
+                    Assert.Equal(2, editor.Steps.Items.Count);
+                    editor.Close();
+                    using (var run = new WorkSetRunWindow(set, new(), "", 1, ForegroundApp.Unknown, DateTime.Today, (_,_,_) => false))
+                    {
+                        Layout(run);
+                        run.Build.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Assert.Contains("本文", run.Preview.Text);
+                        Assert.True(run.Run.IsEnabled);
+                        run.Close();
+                    }
+                    using (var examples = new ExampleRulesWindow())
+                    {
+                        Layout(examples);
+                        Assert.False(examples.Submit.IsEnabled);
+                        Assert.Single(examples.Pairs.Children.Cast<UIElement>());
+                        examples.Close();
+                    }
+                    var form = new FormControls(new() { UseForms = true,
+                        Text = "{ask:タイトル}{calendar:日付}{number:金額}{check:資料|添付}{select:場所|A|B}" });
+                    var fields = new StackPanel();
+                    form.Build(fields);
+                    fields.Measure(new Size(400, 600));
+                    fields.Arrange(new Rect(0, 0, 400, 600));
+                    Assert.Equal(10, fields.Children.Count);
+                    using (var variables = new VariablesWindow([], new() { ["部署"] = "開発" }))
+                    {
+                        Layout(variables);
+                        variables.Rows.SelectedIndex = 0;
+                        Assert.Equal("開発", variables.ValueBox.Text);
+                        Assert.Equal(Visibility.Collapsed, variables.TemporaryOptions.Visibility);
+                        variables.Close();
+                    }
+                    var palette = new PaletteWindow(new PaletteSearch([new("a", "カイギ")]),
+                        new() { PaletteCopyOnEnter = true }, new Dictionary<string, PaletteUsage>(),
+                        entry => new(entry.Name), _ => false);
+                    try
+                    {
+                        Layout(palette);
+                        palette.Query.Text = "ｶｲｷﾞ";
+                        Assert.Equal("カイギ", palette.Preview.Text);
+                        Assert.Equal("コピー  Enter", palette.Copy.Content);
+                        palette.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Assert.Equal(Visibility.Collapsed, palette.Pane.Visibility);
+                        palette.Query.Text = "対象なし";
+                        Assert.False(palette.Run.IsEnabled);
+                        Assert.False(palette.Copy.IsEnabled);
+                    }
+                    finally { palette.Close(); }
+                    SelectionWindow selection = new([new("変換", "確認"), new("無効", "", "空の結果")]);
+                    SelectionRulesWindow rules = new(SelectionTransforms.Normalize([]));
+                    try
+                    {
+                        Layout(selection);
+                        Layout(rules);
+                        Assert.Equal("確認", selection.Preview.Text);
+                        selection.Options.SelectedIndex = 1;
+                        Assert.False(selection.Replace.IsEnabled);
+                        Assert.False(selection.Copy.IsEnabled);
+                        rules.Rows.SelectedIndex = 1;
+                        Assert.False(rules.Fields.IsEnabled);
+                    }
+                    finally
+                    {
+                        selection.Close();
+                        rules.Close();
+                    }
                     using (WorkflowWindow list = new("A\t\tC", null, false, (_, _, _) => false))
                     {
                         FrameworkElement root = (FrameworkElement)list.Content;

@@ -55,7 +55,11 @@ public sealed partial class TrayIconManager
                 }
                 if (text != null)
                 {
-                    if (new WorkflowClipboard(sequence, null).Write(text, _menuHost.Handle)) return true;
+                    if (new WorkflowClipboard(sequence, null).Write(text, _menuHost.Handle))
+                    {
+                        RecordUsage("tool:" + TrayActionIds.Join);
+                        return true;
+                    }
                     MessageBox.Show(_listWindow, "コピーできませんでした。クリップボードを確認してください。");
                     return false;
                 }

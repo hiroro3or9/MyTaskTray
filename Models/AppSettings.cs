@@ -13,6 +13,27 @@ namespace MyTaskTray.Models
         public string SplitHotKey { get; set; } = "";
         public string JoinHotKey { get; set; } = "";
         public bool RestoreSplitClipboard { get; set; } = true;
+        public bool RestoreFormClipboard { get; set; }
+        public List<WorkSet> WorkSets { get; set; } = [];
+        public bool RepeatEnabled { get; set; }
+        public bool RepeatKeysOnly { get; set; } = true;
+        public string RepeatExcludedApps { get; set; } = "";
+        public string RepeatHotKey { get; set; } = "";
+        public string WorkSetHotKey { get; set; } = "";
+        public bool RestoreWorkSetClipboard { get; set; } = true;
+        public string ExampleHotKey { get; set; } = "";
+        public string FormHotKey { get; set; } = "";
+        public string MemoryHotKey { get; set; } = "";
+        public Dictionary<string, string> FixedVariables { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public string PaletteHotKey { get; set; } = "";
+        public bool ShowPalette { get; set; } = true;
+        public bool RestorePaletteClipboard { get; set; } = true;
+        public bool PaletteCopyOnEnter { get; set; }
+        public bool PaletteCenter { get; set; }
+        public HashSet<string> PaletteFavorites { get; set; } = [];
+        public string SelectionHotKey { get; set; } = "";
+        public bool RestoreSelectionClipboard { get; set; } = true;
+        public List<SelectionRule> SelectionRules { get; set; } = [];
 
         /// <summary>
         /// 設定ファイルを読めず、既定値で代用しているかどうか。
@@ -157,6 +178,27 @@ namespace MyTaskTray.Models
             SplitHotKey = SplitHotKey,
             JoinHotKey = JoinHotKey,
             RestoreSplitClipboard = RestoreSplitClipboard,
+            RestoreFormClipboard = RestoreFormClipboard,
+            WorkSets = WorkSets.Select(s => s.Copy()).ToList(),
+            RepeatEnabled = RepeatEnabled,
+            RepeatKeysOnly = RepeatKeysOnly,
+            RepeatExcludedApps = RepeatExcludedApps,
+            RepeatHotKey = RepeatHotKey,
+            WorkSetHotKey = WorkSetHotKey,
+            RestoreWorkSetClipboard = RestoreWorkSetClipboard,
+            ExampleHotKey = ExampleHotKey,
+            FormHotKey = FormHotKey,
+            MemoryHotKey = MemoryHotKey,
+            FixedVariables = new(FixedVariables, StringComparer.OrdinalIgnoreCase),
+            PaletteHotKey = PaletteHotKey,
+            ShowPalette = ShowPalette,
+            RestorePaletteClipboard = RestorePaletteClipboard,
+            PaletteCopyOnEnter = PaletteCopyOnEnter,
+            PaletteCenter = PaletteCenter,
+            PaletteFavorites = [.. PaletteFavorites ?? []],
+            SelectionHotKey = SelectionHotKey,
+            RestoreSelectionClipboard = RestoreSelectionClipboard,
+            SelectionRules = [.. SelectionRules ?? []],
             IsFallback = IsFallback,
             ShowCopyNotification = ShowCopyNotification,
             SequentialCaptureTrigger = SequentialCaptureTrigger,

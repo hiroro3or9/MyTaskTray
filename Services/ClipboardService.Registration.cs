@@ -57,7 +57,7 @@ public static partial class ClipboardService
     internal static string? CaptureForRegistration(out Dictionary<string, byte[]> payload)
         => CaptureFormats(out payload, out _);
 
-    internal static string? CaptureFormats(out Dictionary<string, byte[]> payload, out bool incomplete)
+    internal static string? CaptureFormats(out Dictionary<string, byte[]> payload, out bool incomplete, bool allowEmpty = false)
     {
         incomplete = false;
         payload = new();
@@ -74,9 +74,11 @@ public static partial class ClipboardService
             var names = SnapshotFormats.Keys.Select(name => (Id: FormatId(name), Name: name))
                 .Where(pair => pair.Id != 0).ToDictionary(pair => pair.Id, pair => pair.Name);
             int remaining = MaxSnapshotBytes;
+            bool any = false;
             uint id = 0;
             while ((id = EnumClipboardFormats(id)) != 0)
             {
+                any = true;
                 if (!names.TryGetValue(id, out string? name))
                 {
                     // Unicode から再生成できる標準テキストとロケール以外は欠落を知らせる。
@@ -92,6 +94,7 @@ public static partial class ClipboardService
                 remaining -= data.Length;
             }
             if (Marshal.GetLastPInvokeError() != 0) return "クリップボードの形式を取得できませんでした。";
+            if (allowEmpty && !any) return null;
             return payload.Count == 0 ? "登録できる形式がありません。文字列や画像などをコピーしてください。" : null;
         }
         finally { CloseClipboard(); }
@@ -121,7 +124,8 @@ public static partial class ClipboardService
         uint? expected, out uint written)
     {
         written = 0;
-        if (owner == IntPtr.Zero || !IsValidSnapshot(payload)) return false;
+        bool clearing = expected.HasValue && payload.Count == 0;
+        if (owner == IntPtr.Zero || (!clearing && !IsValidSnapshot(payload))) return false;
         // 全形式のメモリを確保してからクリップボードを空にする。
         var pending = new Dictionary<uint, IntPtr>();
         try

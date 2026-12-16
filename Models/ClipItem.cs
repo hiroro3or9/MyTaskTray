@@ -13,6 +13,21 @@ namespace MyTaskTray.Models
         public const int InitialSequenceValue = 1;
 
         private string _name = string.Empty;
+        private bool _useForms;
+        public bool UseForms
+        {
+            get => _useForms;
+            set => Set(ref _useForms, value, nameof(UseForms));
+        }
+        public HashSet<string> OptionalFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> RememberFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        private bool _useVariables;
+        public bool UseVariables
+        {
+            get => _useVariables;
+            set => Set(ref _useVariables, value, nameof(UseVariables));
+        }
         private string _expansionTrigger = string.Empty;
         private string _text = string.Empty;
         private string _category = string.Empty;
@@ -387,6 +402,10 @@ namespace MyTaskTray.Models
             Id = Id,
             Snapshot = Snapshot,
             Name = Name,
+            UseForms = UseForms,
+            OptionalFields = new(OptionalFields ?? [], StringComparer.OrdinalIgnoreCase),
+            RememberFields = new(RememberFields ?? [], StringComparer.OrdinalIgnoreCase),
+            UseVariables = UseVariables,
             ExpansionTrigger = ExpansionTrigger,
             Text = Text,
             Category = Category,
