@@ -40,6 +40,50 @@ public sealed class ClipboardRegistrationTests
     }
 
     [Fact]
+    public void EditingUsesFullLiteralTextAndLeavesSavedCopyIntact()
+    {
+        string text = "  {seq}\r\n" + new string('あ', 450) + "  ";
+        var saved = new ClipItem
+        {
+            Id = "stable", Name = "名前", Category = "分類",
+            Snapshot = new()
+            {
+                ["UnicodeText"] = Encoding.Unicode.GetBytes(text + "\0余白"),
+                ["HTML Format"] = [1, 2]
+            }
+        };
+        var edited = saved.Clone();
+        var changed = new List<string?>();
+        edited.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.True(edited.ConvertSnapshotToTemplate());
+        Assert.True(edited.IsTemplate);
+        Assert.False(edited.UsesSequence);
+        Assert.Equal(TemplateEngine.EscapeLiteral(text), edited.Text);
+        Assert.Equal(("stable", "名前", "分類"), (edited.Id, edited.Name, edited.Category));
+        Assert.Contains(nameof(ClipItem.IsTemplate), changed);
+        Assert.Contains(nameof(ClipItem.TextPreview), changed);
+        Assert.True(saved.IsSnapshot);
+        Assert.Empty(saved.Text);
+        Assert.Equal(2, saved.Snapshot!.Count);
+    }
+
+    [Fact]
+    public void ReplacingAnImageUpdatesPreviewWithoutChangingOriginal()
+    {
+        var saved = new ClipItem { Snapshot = new() { ["PNG"] = [1, 2] } };
+        var edited = saved.Clone();
+        Assert.False(edited.ConvertSnapshotToTemplate());
+        var changed = new List<string?>();
+        edited.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        edited.Snapshot = new() { ["UnicodeText"] = Encoding.Unicode.GetBytes("更新済み\0") };
+        Assert.Contains(nameof(ClipItem.SnapshotInfo), changed);
+        Assert.Contains(nameof(ClipItem.CanEditSnapshotText), changed);
+        Assert.Contains("更新済み", edited.SnapshotInfo);
+        Assert.True(edited.CanEditSnapshotText);
+        Assert.Contains("画像", saved.SnapshotInfo);
+    }
+
+    [Fact]
     public void RejectsUnknownFormatsEmptyDataAndOversizedTotals()
     {
         Assert.False(ClipboardService.IsValidSnapshot(new()));

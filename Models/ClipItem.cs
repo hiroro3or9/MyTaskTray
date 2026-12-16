@@ -342,9 +342,33 @@ namespace MyTaskTray.Models
         /// <summary>連番を初期値へ戻す。</summary>
         public void ResetSequence() => SequenceValue = InitialSequenceValue;
 
-        // 登録時に確定し、編集画面では読み取り専用。複製時にもバイト列を共有する。
+        // 設定の編集用コピーと保存済み項目で共有するため、中身は変更せず辞書ごと差し替える。
+        private Dictionary<string, byte[]>? _snapshot;
+
         [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        internal Dictionary<string, byte[]>? Snapshot { get; init; }
+        internal Dictionary<string, byte[]>? Snapshot
+        {
+            get => _snapshot;
+            set => Set(ref _snapshot, value, nameof(Snapshot), nameof(IsSnapshot), nameof(IsTemplate),
+                nameof(CanEditSnapshotText), nameof(SnapshotInfo), nameof(TextPreview));
+        }
+
+        [JsonIgnore]
+        public bool CanEditSnapshotText => Snapshot != null && ClipboardService.IsValidSnapshot(Snapshot)
+            && Snapshot.TryGetValue("UnicodeText", out var bytes) && bytes.Length % 2 == 0;
+
+        internal bool ConvertSnapshotToTemplate()
+        {
+            if (!CanEditSnapshotText) return false;
+
+            // 一覧表示用のプレビューは改行と長い本文が失われるため使わない。
+            string text = System.Text.Encoding.Unicode.GetString(Snapshot!["UnicodeText"]);
+            int end = text.IndexOf('\0');
+            Text = TemplateEngine.EscapeLiteral(end < 0 ? text : text[..end]);
+            Format = ClipFormat.Plain;
+            Snapshot = null;
+            return true;
+        }
 
         [JsonIgnore]
         public bool IsSnapshot => Snapshot != null;
@@ -356,7 +380,7 @@ namespace MyTaskTray.Models
         public string SnapshotInfo => Snapshot == null ? string.Empty
             : ClipboardService.IsValidSnapshot(Snapshot)
                 ? $"保存形式　{string.Join(" / ", Snapshot.Keys)}\n{ClipboardService.SnapshotPreview(Snapshot)}"
-                : "保存データが無効です。再登録してください。";
+                : "保存データが無効です。クリップボードから差し替えてください。";
 
         public ClipItem Clone() => new()
         {
