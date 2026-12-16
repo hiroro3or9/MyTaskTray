@@ -576,9 +576,16 @@
                         </Grid>
 
                         <StackPanel Grid.Row="5" Visibility="{Binding SelectedItem.IsSnapshot, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="そのまま登録（読み取り専用）" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="そのまま登録" Style="{StaticResource SectionTitle}" />
                             <TextBlock Text="{Binding SelectedItem.SnapshotInfo}" TextWrapping="Wrap" Margin="0,10" />
-                            <TextBlock Text="内容を変更するには、コピーし直してトレイメニューから新しく登録してください。"
+                            <WrapPanel>
+                                <Button Content="本文を編集…" Click="OnEditSnapshotText" Margin="0,0,8,8"
+                                        Visibility="{Binding SelectedItem.CanEditSnapshotText, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="通常のテキスト項目に変換して、本文や差し込みを編集します" />
+                                <Button Content="保存内容をコピー" Click="OnCopySnapshot" Margin="0,0,8,8" />
+                                <Button Content="クリップボードから差し替え…" Click="OnReplaceSnapshot" Margin="0,0,0,8" />
+                            </WrapPanel>
+                            <TextBlock Text="メンションや書式を残すには、保存内容をコピーし、Teams などで編集してからもう一度コピーして「クリップボードから差し替え」を選びます。"
                                        TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text.Secondary}" />
                         </StackPanel>
 

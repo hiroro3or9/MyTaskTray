@@ -21,6 +21,53 @@ namespace MyTaskTray
         // ホットキー・スプリントの設定
         // ==================================================================
 
+        private void OnEditSnapshotText(object sender, RoutedEventArgs e)
+        {
+            if (_vm.SelectedItem is not { Snapshot: { } snapshot, CanEditSnapshotText: true } item) return;
+            if (snapshot.Count > 1 && MessageBox.Show(this,
+                "通常のテキスト項目に変換します。保存するとメンションや書式など、文字以外の情報が失われます。\n"
+                + "残したい場合は「クリップボードから差し替え」を使ってください。\n\n変換して本文を編集しますか？",
+                "本文を編集", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                != MessageBoxResult.Yes) return;
+
+            if (item.ConvertSnapshotToTemplate() && _vm.SelectedItem == item)
+            {
+                TextBox_Content.Focus();
+                TextBox_Content.CaretIndex = TextBox_Content.Text.Length;
+                TextBox_Content.ScrollToEnd();
+            }
+        }
+
+        private void OnCopySnapshot(object sender, RoutedEventArgs e)
+        {
+            if (_vm.SelectedItem?.Snapshot is not { } snapshot) return;
+            if (ClipboardService.RestoreRegistered(snapshot, new System.Windows.Interop.WindowInteropHelper(this).Handle))
+                ToastWindow.ShowToast("保存内容をコピーしました", "貼り付け先で編集して、もう一度コピーしてください。");
+            else
+                MessageBox.Show(this, "保存内容をコピーできませんでした。", "そのまま登録",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        private void OnReplaceSnapshot(object sender, RoutedEventArgs e)
+        {
+            if (_vm.SelectedItem is not { IsSnapshot: true } item) return;
+            string? error = ClipboardService.CaptureFormats(out var replacement, out bool incomplete);
+            if (error != null)
+            {
+                MessageBox.Show(this, error, "差し替えできません", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string warning = incomplete ? "\n一部の形式は保存対象外です。" : string.Empty;
+            if (MessageBox.Show(this,
+                $"「{item.DisplayLabel}」の内容を差し替えますか？\n\n{ClipboardService.SnapshotPreview(replacement)}\n\n"
+                + $"保存形式　{string.Join(" / ", replacement.Keys)}{warning}\n"
+                + "設定を保存すると、元の内容が置き換わります。データは暗号化されません。",
+                "クリップボードから差し替え", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) == MessageBoxResult.Yes)
+                item.Snapshot = replacement;
+        }
+
         private void OnOpenHotKeySettings(object sender, RoutedEventArgs e)
         {
             HotKeyPopup.IsOpen = true;

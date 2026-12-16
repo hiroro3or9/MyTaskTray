@@ -184,6 +184,7 @@ namespace MyTaskTray.ViewModels
             switch (e.PropertyName)
             {
                 case nameof(ClipItem.Name):
+                case nameof(ClipItem.Snapshot):
                 case nameof(ClipItem.ExpansionTrigger):
                 case nameof(ClipItem.Text):
                 case nameof(ClipItem.Category):
@@ -229,6 +230,7 @@ namespace MyTaskTray.ViewModels
                 or nameof(ClipItem.IsSeparator)
                 or nameof(ClipItem.ClipboardCondition)
                 || (HasFilter && e.PropertyName is nameof(ClipItem.Name)
+                    or nameof(ClipItem.Snapshot)
                     or nameof(ClipItem.Text)
                     or nameof(ClipItem.ClipboardPattern)
                     or nameof(ClipItem.AppProcess)
