@@ -57,7 +57,7 @@ public static partial class ClipboardService
     internal static string? CaptureForRegistration(out Dictionary<string, byte[]> payload)
         => CaptureFormats(out payload, out _);
 
-    internal static string? CaptureFormats(out Dictionary<string, byte[]> payload, out bool incomplete)
+    internal static string? CaptureFormats(out Dictionary<string, byte[]> payload, out bool incomplete, bool allowEmpty = false)
     {
         incomplete = false;
         payload = new();
@@ -74,9 +74,11 @@ public static partial class ClipboardService
             var names = SnapshotFormats.Keys.Select(name => (Id: FormatId(name), Name: name))
                 .Where(pair => pair.Id != 0).ToDictionary(pair => pair.Id, pair => pair.Name);
             int remaining = MaxSnapshotBytes;
+            bool any = false;
             uint id = 0;
             while ((id = EnumClipboardFormats(id)) != 0)
             {
+                any = true;
                 if (!names.TryGetValue(id, out string? name))
                 {
                     // Unicode から再生成できる標準テキストとロケール以外は欠落を知らせる。
@@ -92,6 +94,7 @@ public static partial class ClipboardService
                 remaining -= data.Length;
             }
             if (Marshal.GetLastPInvokeError() != 0) return "クリップボードの形式を取得できませんでした。";
+            if (allowEmpty && !any) return null;
             return payload.Count == 0 ? "登録できる形式がありません。文字列や画像などをコピーしてください。" : null;
         }
         finally { CloseClipboard(); }
@@ -121,7 +124,8 @@ public static partial class ClipboardService
         uint? expected, out uint written)
     {
         written = 0;
-        if (owner == IntPtr.Zero || !IsValidSnapshot(payload)) return false;
+        bool clearing = expected.HasValue && payload.Count == 0;
+        if (owner == IntPtr.Zero || (!clearing && !IsValidSnapshot(payload))) return false;
         // 全形式のメモリを確保してからクリップボードを空にする。
         var pending = new Dictionary<uint, IntPtr>();
         try
@@ -139,26 +143,34 @@ public static partial class ClipboardService
                 finally { GlobalUnlock(handle); }
             }
             if (expected.HasValue ? !OpenClipboard(owner) : !TryOpenClipboard(owner)) return false;
+            bool changed = false;
             try
             {
                 if (expected.HasValue && !WorkflowClipboard.Matches(expected.Value, GetSequenceNumber())) return false;
                 if (!EmptyClipboard()) return false;
-                written = GetSequenceNumber();
+                changed = true;
                 foreach (var (format, handle) in pending.ToArray())
                 {
                     if (SetClipboardData(format, handle) == IntPtr.Zero)
                     {
                         // 書式が欠けたまま成功したように貼り付けられるのを防ぐ。
                         EmptyClipboard();
-                        written = GetSequenceNumber();
                         return false;
                     }
                     pending.Remove(format); // 所有権は Windows へ移った
                 }
-                written = GetSequenceNumber();
-                return RecordSelfWrite(true);
             }
-            finally { CloseClipboard(); }
+            finally
+            {
+                if (changed)
+                {
+                    // 一部の形式を書けず空に戻した場合も、復元用に確定した番号を返す。
+                    written = CloseAndGetWrittenSequence(owner, CloseClipboard, GetSequenceNumber, GetClipboardOwner);
+                    if (written != 0) RecordSelfWriteSequence(written);
+                }
+                else CloseClipboard();
+            }
+            return written != 0;
         }
         finally
         {
@@ -166,6 +178,17 @@ public static partial class ClipboardService
         }
     }
 
+    internal static uint CloseAndGetWrittenSequence(IntPtr owner, Func<bool> close,
+        Func<uint> readSequence, Func<IntPtr> readOwner)
+    {
+        // Windows が CloseClipboard 時に互換形式を追加し、更新番号が進むことがある。
+        if (!close()) return 0;
+        uint sequence = readSequence();
+        // ロック解除後に別のコピーが入った場合、その番号を復元や次の送出に使わない。
+        return sequence != 0 && readOwner() == owner && readSequence() == sequence ? sequence : 0;
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetClipboardOwner();
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern uint RegisterClipboardFormatW(string name);
     [DllImport("user32.dll", SetLastError = true)] private static extern uint EnumClipboardFormats(uint format);

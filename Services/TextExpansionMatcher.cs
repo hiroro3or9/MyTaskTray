@@ -35,6 +35,16 @@ internal sealed class TextExpansionMatcher
                 error = "呼び出し文字列は ; で始まる 2～32 文字にしてください。続けて使えるのは半角英数字・_・- です。";
                 return false;
             }
+            if (item.UseForms)
+            {
+                error = "穴埋め式テンプレートに自動展開の合図は設定できません。";
+                return false;
+            }
+            if (item.UseVariables && TemplateEngine.VariableKeys(item.Text).Count > 0)
+            {
+                error = "一時メモリ・固定変数を使う項目には自動展開の合図を設定できません。";
+                return false;
+            }
             if (item.IsSeparator || item.IsSnapshot || item.Format != ClipFormat.Plain || item.UsesInputs || item.UsesChoices
                 || item.ClipboardCondition != ClipboardMatchKind.Always || item.ApplyToEachLine)
             {

@@ -109,6 +109,15 @@ namespace MyTaskTray.Services
         private long _lastCaptureAt;
         private uint _copyIntentSequenceNumber;
 
+        // 繰り返し検出では意図を確認した更新番号だけを渡し、本文の収集・貼り付けは行わない。
+        private Action<uint>? ObserveCopy { get; init; }
+        private Func<bool>? CanObserve { get; init; }
+
+        internal static SequentialCopyPasteSession Observe(SequentialCaptureTrigger trigger,
+            Func<bool> available, Action<uint> changed) =>
+            new(trigger, (_,_) => { }, _ => { }, _ => { }, () => { }, () => { }, () => { })
+            { ObserveCopy = changed, CanObserve = available };
+
         public SequentialCopyPasteSession(
             SequentialCaptureTrigger trigger,
             Action<string, int> captured,
@@ -211,7 +220,7 @@ namespace MyTaskTray.Services
                 }
             }
 
-            RestartTimer();
+            if (ObserveCopy == null) RestartTimer();
             return true;
         }
 
@@ -292,6 +301,11 @@ namespace MyTaskTray.Services
             }
 
             handled = true;
+            if (ObserveCopy != null)
+            {
+                if (CanObserve?.Invoke() == true) PostIfActive(() => ObserveCopy(sequenceNumber));
+                return IntPtr.Zero;
+            }
             _handlingClipboard = true;
             try
             {
@@ -354,6 +368,7 @@ namespace MyTaskTray.Services
                     return CallNextHookEx(_keyboardHook, code, wParam, lParam);
                 }
 
+                if (ObserveCopy != null) return CallNextHookEx(_keyboardHook, code, wParam, lParam);
                 if (message is WmKeyUp or WmSysKeyUp)
                 {
                     _pasteKeyDown = false;
@@ -547,6 +562,14 @@ namespace MyTaskTray.Services
             or 0x020B or 0x020C; // WM_XBUTTONDOWN / WM_XBUTTONUP
 
         private PastePlan? _plan;
+        private int _reported;
+
+        // 最終件の復元待ちや取消で通知が遅れても、実際に通した Ctrl+V の分だけ反映する。
+        private void ReportSent()
+        {
+            if (_plan?.Sent is not { } sent) return;
+            while (_reported < PastedCount) sent(_reported++);
+        }
         private IntPtr _destination;
         private bool _waitingTab;
         public bool CanRetarget => _plan != null && _destination != IntPtr.Zero
@@ -619,6 +642,7 @@ namespace MyTaskTray.Services
                 return;
             }
 
+            ReportSent();
             _pasted(progress);
 
             if (!isLast)
@@ -667,7 +691,7 @@ namespace MyTaskTray.Services
         private void ArmCopyIntent()
         {
             // Any では印を使わない。押されるたびにシーケンス番号を取りに行く分だけ無駄になる。
-            if (_trigger == SequentialCaptureTrigger.Any
+            if (_trigger == SequentialCaptureTrigger.Any || CanObserve?.Invoke() == false
                 || Phase != SequentialCopyPastePhase.Capturing)
             {
                 return;
@@ -780,6 +804,7 @@ namespace MyTaskTray.Services
             StopMouseHook();
 
             _plan?.Clipboard.Restore(_source.Handle);
+            ReportSent();
             DisposeSource();
         }
 

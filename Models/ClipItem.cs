@@ -13,6 +13,21 @@ namespace MyTaskTray.Models
         public const int InitialSequenceValue = 1;
 
         private string _name = string.Empty;
+        private bool _useForms;
+        public bool UseForms
+        {
+            get => _useForms;
+            set => Set(ref _useForms, value, nameof(UseForms));
+        }
+        public HashSet<string> OptionalFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> RememberFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        private bool _useVariables;
+        public bool UseVariables
+        {
+            get => _useVariables;
+            set => Set(ref _useVariables, value, nameof(UseVariables));
+        }
         private string _expansionTrigger = string.Empty;
         private string _text = string.Empty;
         private string _category = string.Empty;
@@ -64,6 +79,7 @@ namespace MyTaskTray.Models
                 ref _text,
                 value ?? string.Empty,
                 nameof(Text),
+                nameof(EditorText),
                 nameof(DisplayName),
                 nameof(DisplayLabel),
                 nameof(TextPreview),
@@ -299,7 +315,8 @@ namespace MyTaskTray.Models
         /// <summary>一覧の 2 行目に出すコピー文字列のプレビュー。</summary>
         [JsonIgnore]
         public string TextPreview
-            => IsSnapshot ? "そのまま登録　" + TemplateEngine.ToSingleLine(SnapshotInfo, 60)
+            => IsRichTemplate ? "書式付き　" + TemplateEngine.ToSingleLine(Text, 60)
+                : IsSnapshot ? "そのまま登録　" + TemplateEngine.ToSingleLine(SnapshotInfo, 60)
                 : string.IsNullOrEmpty(Text) ? "(空)" : TemplateEngine.ToSingleLine(Text, 60);
 
         /// <summary>設定画面の一覧に出す表示用テキスト。</summary>
@@ -349,8 +366,82 @@ namespace MyTaskTray.Models
         internal Dictionary<string, byte[]>? Snapshot
         {
             get => _snapshot;
-            set => Set(ref _snapshot, value, nameof(Snapshot), nameof(IsSnapshot), nameof(IsTemplate),
-                nameof(CanEditSnapshotText), nameof(SnapshotInfo), nameof(TextPreview));
+            set
+            {
+                _layout = null;
+                Set(ref _snapshot, value, nameof(Snapshot), nameof(IsSnapshot), nameof(IsTemplate),
+                    nameof(CanEditSnapshotText), nameof(SnapshotInfo), nameof(TextPreview),
+                    nameof(ShowOriginal), nameof(ShowEditor), nameof(HasRichSource));
+            }
+        }
+
+        private RichTemplate? _layout;
+        private string[]? _richParts;
+        private int _richIndex;
+
+        [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        internal string[]? RichParts
+        {
+            get => _richParts;
+            set => Set(ref _richParts, value, nameof(RichParts), nameof(IsRichTemplate), nameof(ShowOriginal),
+                nameof(ShowEditor), nameof(RichLabels), nameof(ProtectedText), nameof(RichIndex),
+                nameof(EditorText), nameof(TextPreview));
+        }
+
+        internal RichTemplate? Layout => _layout ??= RichTemplate.Parse(Snapshot);
+
+        [JsonIgnore] public bool IsRichTemplate => RichParts != null;
+        [JsonIgnore] public bool HasRichSource => CanEditSnapshotText && Snapshot!.ContainsKey("HTML Format");
+        [JsonIgnore] public bool ShowOriginal => IsSnapshot && !IsRichTemplate;
+        [JsonIgnore] public bool ShowEditor => IsTemplate || IsRichTemplate;
+        [JsonIgnore] public string[] RichLabels => IsRichTemplate ? Layout?.Labels ?? [] : [];
+        [JsonIgnore] public string ProtectedText => IsRichTemplate ? Layout?.ProtectedText ?? "" : "";
+
+        [JsonIgnore]
+        public int RichIndex
+        {
+            get => _richIndex;
+            set
+            {
+                if (RichParts != null && value >= 0 && value < RichParts.Length)
+                    Set(ref _richIndex, value, nameof(RichIndex), nameof(EditorText));
+            }
+        }
+
+        [JsonIgnore]
+        public string EditorText
+        {
+            get => RichParts == null ? Text : RichParts.ElementAtOrDefault(RichIndex) ?? "";
+            set
+            {
+                if (RichParts == null) { Text = value; return; }
+                if (RichIndex >= RichParts.Length || EditorText == value) return;
+                RichParts[RichIndex] = value;
+                // 入力・選択肢・連番の検出には編集可能な箇所だけを渡す。
+                Text = string.Join('\n', RichParts);
+            }
+        }
+
+        internal bool BeginRichEdit()
+        {
+            if (!ShowOriginal || Layout == null) return false;
+            _richIndex = 0;
+            RichParts = Layout.InitialParts;
+            Text = string.Join('\n', RichParts);
+            return true;
+        }
+
+        internal void ResetRichEdit()
+        {
+            _richIndex = 0;
+            RichParts = null;
+            Text = string.Empty;
+        }
+
+        internal RichOutput? RenderRich(DateTime now, ExpandValues values)
+        {
+            if (!IsRichTemplate) return null;
+            return Layout?.Render(this, now, values);
         }
 
         [JsonIgnore]
@@ -386,7 +477,12 @@ namespace MyTaskTray.Models
         {
             Id = Id,
             Snapshot = Snapshot,
+            RichParts = RichParts?.ToArray(),
             Name = Name,
+            UseForms = UseForms,
+            OptionalFields = new(OptionalFields ?? [], StringComparer.OrdinalIgnoreCase),
+            RememberFields = new(RememberFields ?? [], StringComparer.OrdinalIgnoreCase),
+            UseVariables = UseVariables,
             ExpansionTrigger = ExpansionTrigger,
             Text = Text,
             Category = Category,

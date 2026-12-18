@@ -167,7 +167,9 @@ namespace MyTaskTray
         {
             _settings = SettingsStore.Load();
             _menuComposer = new TrayMenuComposer(CreateActionRegistry());
+            PrunePalette();
             _icon = LoadTrayIcon();
+            Microsoft.Win32.SystemEvents.PowerModeChanged += CheckMemoryOnResume;
 
             _notifyIcon = new NotifyIcon
             {
@@ -219,7 +221,7 @@ namespace MyTaskTray
                         : TrayActionAvailability.Disabled(
                             "コピーした文字列に除外できる空行がありません");
                 },
-                Execute: context => CopyBuiltInActionResult(
+                Execute: context => CopyBuiltInActionResult(TrayActionIds.RemoveBlankLines,
                     "空行を除外しました",
                     ClipboardTextActions.RemoveBlankLines(context.Clipboard))));
 
@@ -282,6 +284,18 @@ namespace MyTaskTray
                         { Phase: SequentialCopyPastePhase.Capturing, CapturedCount: > 0, Paused: false }
                     ? TrayActionAvailability.Enabled : TrayActionAvailability.Disabled("収集中に 1 件以上集めてください"),
                 _ => OpenList(true)));
+            registry.Register(new(TrayActionIds.Selection, "選択文字列のその場変換", "選択範囲を確認して変換します",
+                "continuous-work", "連続作業", 100, 130, 'T', TrayActionKind.Session, true, false,
+                _ => TrayActionAvailability.Enabled, _ => StartSelection(_selectionTarget)));
+            registry.Register(new(TrayActionIds.Memory, "一時メモリ", "作業中だけ使う値を登録・編集します",
+                "continuous-work", "連続作業", 100, 140, 'M', TrayActionKind.Session, true, false,
+                _ => TrayActionAvailability.Enabled, _ => OpenMemory()));
+            registry.Register(new(TrayActionIds.Examples, "例からルールを作成", "変換前と変換後からスマートアクションの候補を探します",
+                "continuous-work", "連続作業", 100, 150, 'E', TrayActionKind.Session, true, false,
+                _ => TrayActionAvailability.Enabled, _ => OpenExampleRules()));
+            registry.Register(new(TrayActionIds.WorkSets, "作業セット", "登録した作業セットを選択します",
+                "continuous-work", "連続作業", 100, 160, 'W', TrayActionKind.Session, true, false,
+                _ => TrayActionAvailability.Enabled, ctx => StartPalette(_selectionTarget, ctx.ForegroundApp, setsOnly: true)));
             return registry;
         }
 
@@ -295,12 +309,12 @@ namespace MyTaskTray
                 return;
             }
 
-            CopyBuiltInActionResult(
+            CopyBuiltInActionResult(indented ? TrayActionIds.JsonFormat : TrayActionIds.JsonMinify,
                 indented ? "JSONを整形しました" : "JSONをMinifyしました",
                 result);
         }
 
-        private void CopyBuiltInActionResult(string successTitle, string result)
+        private void CopyBuiltInActionResult(string actionId, string successTitle, string result)
         {
             if (!ClipboardService.TryCopy(result))
             {
@@ -310,6 +324,7 @@ namespace MyTaskTray
                 return;
             }
 
+            RecordUsage("tool:" + actionId);
             if (_settings.ShowCopyNotification)
             {
                 ToastWindow.ShowToast(successTitle, TemplateEngine.ToSingleLine(result, 120));
@@ -323,6 +338,7 @@ namespace MyTaskTray
             _notifyIcon.Visible = true;
             ApplyKeys(_settings, startup: true);
             RegisterTextExpansion();
+            ConfigureRepeat();
         }
 
         /// <summary>設定を読み直してメニューを作り直す。</summary>
@@ -332,9 +348,12 @@ namespace MyTaskTray
             // 複数入力は選択した ClipItem を保持しているため、設定全体を差し替える前に明示的に終了する。
             CancelCapture(showToast: true, rebuildMenu: false);
             _settings = SettingsStore.Load();
+            FormHistory.Prune(_settings.Items);
+            PrunePalette();
             RebuildMenu();
             ApplyKeys(_settings, startup: false);
             RegisterTextExpansion();
+            ConfigureRepeat();
         }
 
         private void OnIconMouseUp(object? sender, MouseEventArgs e)
@@ -380,6 +399,7 @@ namespace MyTaskTray
 
             ForegroundApp app = ForegroundWindowInfo.Capture(window);
 
+            _selectionTarget = TextExpansionTarget.Capture();
             _menuContextWindow = window;
             _menuContext = app;
 
@@ -747,6 +767,15 @@ namespace MyTaskTray
             Func<string> clipboard = CreateClipboardReader();
 
             AddActiveSessionItems(menu.Items);
+
+            if (_settings.ShowPalette)
+            {
+                var search = new ToolStripMenuItem("検索パレット(&P)...") { Enabled = !_actionSessions.HasActiveSession };
+                var target = _selectionTarget;
+                var app = _menuContext;
+                search.Click += (_, _) => InvokeAfterMenuClose(() => StartPalette(target, app));
+                menu.Items.Add(search);
+            }
 
             TrayActionContext actionContext = new(
                 clipboard,
@@ -1617,6 +1646,24 @@ namespace MyTaskTray
             }
         }
 
+        private void OpenExampleRules()
+        {
+            if (_disposed || _swapCopyRunning || _choiceChainActive) return;
+            using var dialog = new ExampleRulesWindow();
+            if (!_actionSessions.TryStart(TrayActionIds.Examples, dialog.Title, dialog))
+            {
+                ToastWindow.ShowToast("ルールを作成できません", BuildActiveSessionBlockedReason());
+                return;
+            }
+            try
+            {
+                if (dialog.ShowDialog() != true || dialog.Result == null || _disposed) return;
+                ShowSettingsWindow();
+                _settingsWindow?.AddItem(dialog.Result);
+            }
+            finally { _actionSessions.Complete(TrayActionIds.Examples, dialog); }
+        }
+
         private void ShowSettingsWindow()
         {
             // 設定ファイルを読めていない状態で編集画面を開くと、
@@ -1655,6 +1702,7 @@ namespace MyTaskTray
                 _recentApps,
                 _menuComposer.Definitions,
                 _lastKnownApp);
+            _settingsWindow.ResetRepeat = () => ConfigureRepeat(reset: true);
             _settingsWindow.SaveWithKeys = settings => ApplyKeys(settings, startup: false, save: true);
             _settingsWindow.Closed += (_, _) =>
             {
@@ -1847,7 +1895,11 @@ namespace MyTaskTray
             _textExpansion?.Dispose();
             _textExpansion = null;
             ThemeManager.ThemeChanged -= OnThemeChanged;
+            StopRepeat();
             _actionSessions.Dispose();
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= CheckMemoryOnResume;
+            TemporaryMemory.Current.Remove();
+            FormHistory.Prune([]);
             CloseSequentialProgressPanel();
             foreach (var key in _registered.Values) key.Dispose();
             _registered.Clear();

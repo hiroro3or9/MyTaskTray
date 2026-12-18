@@ -222,80 +222,87 @@ namespace MyTaskTray.ViewModels
         }
 
         /// <summary>差し込みを展開した結果。実際にコピーされる文字列。</summary>
-        public string Preview
+        public string Preview => BuildPreview(out _);
+
+        internal string BuildPreview(out RichOutput? rich)
         {
-            get
+            rich = null;
+            if (SelectedItem is null || SelectedItem.IsSeparator)
             {
-                if (SelectedItem is null || SelectedItem.IsSeparator)
-                {
-                    return string.Empty;
-                }
-
-                ClipboardMatchRows rows = SelectedItem.HasSmartCondition
-                    ? ClipboardMatcher.MatchEach(SelectedItem, _clipboard)
-                    : ClipboardMatchRows.None;
-
-                DateTime now = DateTime.Now;
-                int sequence = SelectedItem.SequenceValue;
-
-                ExpandValues values = new()
-                {
-                    Clipboard = () => _clipboard,
-                    Sprint = Sprint,
-
-                    // 代表として先頭の件を使う。複数件あるときは下で件ごとに差し替える
-                    Matches = rows.IsMatch ? rows.Rows[0].Captures : null,
-                    AppName = _appContext.IsKnown && _appContext.Name.Length > 0
-                        ? _appContext.Name
-                        : null,
-                    AppTitle = _appContext.IsKnown && _appContext.Title.Length > 0
-                        ? _appContext.Title
-                        : null,
-                };
-
-                ExpandValues resolved = values with
-                {
-                    // 選ぶのはコピーのときなので、ここでは先頭の選択肢を代表として使う。
-                    // 代表値であることは ChoiceStatus で伝える
-                    Choices = TemplateEngine.GetDefaultChoices(
-                        SelectedItem.Text, now, sequence, values),
-
-                    // 実際にコピーされる文字列を出すのが目的なので、
-                    // 形式ごとの後処理もここで通しておく。通さないと、
-                    // HTML の項目でプレビューと実際のコピー内容が食い違う
-                    ValueTransform = ClipboardService.GetValueTransform(SelectedItem.Format),
-                };
-
-                // 差し込む値の並び。条件に合わなければ 1 件だけ null を置く
-                // （{match:…} は書いたままの文字列として残る）。
-                // トレイでのコピー（CopyToClipboard）と同じく、件の数だけ展開して改行でつなぐ
-                List<IReadOnlyDictionary<string, string>?> matches = [];
-                if (rows.IsMatch)
-                {
-                    foreach (ClipboardMatchResult row in rows.Rows)
-                    {
-                        matches.Add(row.Captures);
-                    }
-                }
-                else
-                {
-                    matches.Add(null);
-                }
-
-                StringBuilder builder = new();
-                for (int i = 0; i < matches.Count; i++)
-                {
-                    if (i > 0)
-                    {
-                        builder.Append('\n');
-                    }
-
-                    builder.Append(TemplateEngine.Expand(
-                        SelectedItem.Text, now, sequence, resolved with { Matches = matches[i] }));
-                }
-
-                return builder.ToString();
+                return string.Empty;
             }
+
+            ClipboardMatchRows rows = SelectedItem.HasSmartCondition
+                ? ClipboardMatcher.MatchEach(SelectedItem, _clipboard)
+                : ClipboardMatchRows.None;
+
+            DateTime now = DateTime.Now;
+            int sequence = SelectedItem.SequenceValue;
+
+            ExpandValues values = new()
+            {
+                Variables = VariableValues.Read(SelectedItem, FixedVariables)?.Resolved,
+                Clipboard = () => _clipboard,
+                Sprint = Sprint,
+
+                // 代表として先頭の件を使う。複数件あるときは下で件ごとに差し替える
+                Matches = rows.IsMatch ? rows.Rows[0].Captures : null,
+                AppName = _appContext.IsKnown && _appContext.Name.Length > 0
+                    ? _appContext.Name
+                    : null,
+                AppTitle = _appContext.IsKnown && _appContext.Title.Length > 0
+                    ? _appContext.Title
+                    : null,
+            };
+
+            ExpandValues resolved = values with
+            {
+                // 選ぶのはコピーのときなので、ここでは先頭の選択肢を代表として使う。
+                // 代表値であることは ChoiceStatus で伝える
+                Choices = TemplateEngine.GetDefaultChoices(
+                    SelectedItem.Text, now, sequence, values),
+
+                // 実際にコピーされる文字列を出すのが目的なので、
+                // 形式ごとの後処理もここで通しておく。通さないと、
+                // HTML の項目でプレビューと実際のコピー内容が食い違う
+                ValueTransform = ClipboardService.GetValueTransform(SelectedItem.Format),
+            };
+
+            if (SelectedItem.IsRichTemplate)
+            {
+                rich = SelectedItem.RenderRich(now, resolved);
+                return rich?.Text ?? RichTemplate.Error;
+            }
+
+            // 差し込む値の並び。条件に合わなければ 1 件だけ null を置く
+            // （{match:…} は書いたままの文字列として残る）。
+            // トレイでのコピー（CopyToClipboard）と同じく、件の数だけ展開して改行でつなぐ
+            List<IReadOnlyDictionary<string, string>?> matches = [];
+            if (rows.IsMatch)
+            {
+                foreach (ClipboardMatchResult row in rows.Rows)
+                {
+                    matches.Add(row.Captures);
+                }
+            }
+            else
+            {
+                matches.Add(null);
+            }
+
+            StringBuilder builder = new();
+            for (int i = 0; i < matches.Count; i++)
+            {
+                if (i > 0)
+                {
+                    builder.Append('\n');
+                }
+
+                builder.Append(TemplateEngine.Expand(
+                    SelectedItem.Text, now, sequence, resolved with { Matches = matches[i] }));
+            }
+
+            return builder.ToString();
         }
 
         /// <summary>スプリントの設定が変わったので、それに依存する表示を作り直す。</summary>

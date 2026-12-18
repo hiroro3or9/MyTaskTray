@@ -1,0 +1,39 @@
+<Window x:Class="MyTaskTray.SelectionRulesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="選択文字列の変換設定" Width="730" Height="510" MinWidth="580" MinHeight="410"
+        WindowStartupLocation="CenterOwner" FontFamily="Yu Gothic UI" FontSize="13"
+        Background="{DynamicResource Brush.Window.Bg}" Foreground="{DynamicResource Brush.Text}">
+    <DockPanel Margin="20">
+        <TextBlock DockPanel.Dock="Top" Text="選択文字列の変換設定" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="キャンセル" IsCancel="True" Padding="12,5" Margin="0,0,8,0"/>
+            <Button Content="設定画面に反映" Style="{StaticResource AccentButton}" Click="Apply"/>
+        </WrapPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button Content="↑" Click="Up"/><Button Content="↓" Click="Down" Margin="4,0"/>
+                    <Button Content="置換を追加" Click="Add"/><Button Content="削除" Name="Remove" Click="Delete" Margin="4,0,0,0"/>
+                </WrapPanel>
+                <ListBox Name="Rows" SelectionChanged="Select" Foreground="{DynamicResource Brush.Text}"
+                         Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}"/>
+            </DockPanel>
+            <StackPanel Grid.Column="1" Margin="18,0,0,0">
+                <CheckBox Name="EnabledRule" Content="候補に表示する" Click="Change"/>
+                <StackPanel Name="Fields">
+                    <TextBlock Text="置換の名前" Margin="0,12,0,4"/>
+                    <TextBox Name="RuleName" MaxLength="64" TextChanged="Change"/>
+                    <CheckBox Name="UseRegex" Content="正規表現を使う（置換後に $1 などを指定可能）" Margin="0,10,0,0" Click="Change"/>
+                    <TextBlock Text="検索語" Margin="0,10,0,4"/>
+                    <TextBox Name="Search" TextChanged="Change" MaxLength="1024"/>
+                    <TextBlock Text="置換後" Margin="0,10,0,4"/>
+                    <TextBox Name="Replacement" TextChanged="Change" MaxLength="1024"/>
+                </StackPanel>
+                <TextBlock TextWrapping="Wrap" Margin="0,14,0,0" Foreground="{DynamicResource Brush.Text.Secondary}"
+                           Text="組み込み変換は表示と順序を変更できます。追加した置換の内容は設定ファイルに平文で保存されます。"/>
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</Window>

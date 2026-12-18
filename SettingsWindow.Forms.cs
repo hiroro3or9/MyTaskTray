@@ -1,0 +1,93 @@
+using System.Windows;
+using System.Windows.Controls;
+using MyTaskTray.Services;
+
+namespace MyTaskTray;
+
+public partial class SettingsWindow
+{
+    private Window FieldDialog(string title, StackPanel fields, string submit, Func<bool> accept)
+    {
+        var panel = new DockPanel { Margin = new Thickness(16) };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        DockPanel.SetDock(actions, Dock.Bottom);
+        panel.Children.Add(actions);
+        panel.Children.Add(new ScrollViewer { Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var dialog = new Window
+        {
+            Title = title, Width = 480, Height = 370, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = Background, Foreground = Foreground, FontFamily = FontFamily, Content = panel
+        };
+        actions.Children.Add(new Button { Content = "キャンセル", IsCancel = true });
+        var ok = new Button { Content = submit, Style = (Style)FindResource("AccentButton"), Margin = new Thickness(8,8,0,8) };
+        actions.Children.Add(ok);
+        ok.Click += (_, _) => { if (accept()) dialog.DialogResult = true; };
+        return dialog;
+    }
+
+    private void InsertField(object sender, RoutedEventArgs e)
+    {
+        InsertPopup.IsOpen = false;
+        if (_vm.SelectedItem is not { } item) return;
+        string[] types = ["ask", "multiline", "number", "calendar", "timepicker", "select", "check"];
+        var fields = new StackPanel();
+        var kind = new ComboBox { ItemsSource = new[] { "1 行", "複数行", "数値", "日付", "時刻", "選択", "チェック" }, SelectedIndex = 0 };
+        var name = new TextBox();
+        var args = new TextBox();
+        fields.Children.Add(new TextBlock { Text = "入力の種類" });
+        fields.Children.Add(kind);
+        fields.Children.Add(new TextBlock { Text = "欄名", Margin = new Thickness(0,8,0,4) });
+        fields.Children.Add(name);
+        fields.Children.Add(new TextBlock { Text = "1 行の初期値、選択候補（例　東京|大阪）、チェック時の文", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,8,0,4) });
+        fields.Children.Add(args);
+        kind.SelectionChanged += (_, _) => args.IsEnabled = kind.SelectedIndex is 0 or 5 or 6;
+        int caret = TextBox_Content.SelectionStart;
+        string token = "";
+        var dialog = FieldDialog("穴埋め入力欄", fields, "挿入", () =>
+        {
+            if (!TemporaryMemory.ValidName(name.Text)) { MessageBox.Show("欄名を確認してください。"); return false; }
+            token = "{" + types[kind.SelectedIndex] + ":" + name.Text.Trim()
+                + (args.IsEnabled && args.Text.Length > 0 ? "|" + args.Text : "") + "}";
+            try { return TemplateEngine.FormFields(token).Count == 1; }
+            catch (FormatException error) { MessageBox.Show(error.Message); return false; }
+        });
+        if (dialog.ShowDialog() != true) return;
+        item.UseForms = true;
+        TextBox_Content.SelectedText = token;
+        TextBox_Content.CaretIndex = caret + token.Length;
+        TextBox_Content.Focus();
+    }
+
+    private void EditFields(object sender, RoutedEventArgs e)
+    {
+        if (_vm.SelectedItem is not { } item) return;
+        List<FormField> definitions;
+        try { definitions = TemplateEngine.FormFields(item.Text); }
+        catch (FormatException error) { MessageBox.Show(this, error.Message); return; }
+        if (definitions.Count == 0)
+        {
+            MessageBox.Show(this, "「差し込みを挿入」から穴埋め入力欄を追加してください。");
+            return;
+        }
+        var fields = new StackPanel();
+        fields.Children.Add(new TextBlock { Text = "前回値は出力に成功したときだけ記憶し、終了時に消去します。", TextWrapping = TextWrapping.Wrap });
+        List<(string Name, CheckBox Optional, CheckBox Remember)> rows = [];
+        foreach (var field in definitions)
+        {
+            fields.Children.Add(new TextBlock { Text = field.Name, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,10,0,5) });
+            var row = new WrapPanel();
+            var optional = new CheckBox { Content = "任意", IsEnabled = field.Type != "check",
+                IsChecked = field.Type == "check" || item.OptionalFields.Contains(field.Name) };
+            var remember = new CheckBox { Content = "前回値を使う", IsChecked = item.RememberFields.Contains(field.Name), Margin = new Thickness(18,0,0,0) };
+            row.Children.Add(optional);
+            row.Children.Add(remember);
+            fields.Children.Add(row);
+            rows.Add((field.Name, optional, remember));
+        }
+        if (FieldDialog("入力欄の設定", fields, "設定画面に反映", () => true).ShowDialog() != true) return;
+        item.UseForms = true;
+        item.OptionalFields = rows.Where(r => r.Optional.IsChecked == true).Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        item.RememberFields = rows.Where(r => r.Remember.IsChecked == true).Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _vm.TemplateOptionsEdited();
+    }
+}

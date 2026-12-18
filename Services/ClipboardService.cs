@@ -381,9 +381,14 @@ namespace MyTaskTray.Services
 
             // SetDataObject と Clear は同期的にクリップボードを更新するので、
             // 戻った時点で新しい番号が取れている。
-            Volatile.Write(ref _selfWriteSequenceNumber, GetClipboardSequenceNumber());
-            Interlocked.Exchange(ref _selfWriteAt, Environment.TickCount64);
+            RecordSelfWriteSequence(GetClipboardSequenceNumber());
             return true;
+        }
+
+        private static void RecordSelfWriteSequence(uint sequence)
+        {
+            Volatile.Write(ref _selfWriteSequenceNumber, sequence);
+            Interlocked.Exchange(ref _selfWriteAt, Environment.TickCount64);
         }
 
         /// <summary>コピー元が、他アプリでの保存を拒んでいるかどうか。</summary>

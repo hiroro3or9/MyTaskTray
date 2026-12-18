@@ -21,12 +21,34 @@ namespace MyTaskTray
         // ホットキー・スプリントの設定
         // ==================================================================
 
+        private void OnRichEdit(object sender, RoutedEventArgs e)
+        {
+            if (_vm.SelectedItem is not { } item) return;
+            if (!item.BeginRichEdit())
+            {
+                MessageBox.Show(this, "この形式では書式を保った編集ができません。対応する HTML とテキストが必要です。\n"
+                    + "元のアプリで編集し、クリップボードから差し替えてください。", "書式を保って編集");
+                return;
+            }
+            TextBox_Content.Focus();
+            TextBox_Content.CaretIndex = TextBox_Content.Text.Length;
+        }
+
+        private void OnResetRichEdit(object sender, RoutedEventArgs e)
+        {
+            if (_vm.SelectedItem is { IsRichTemplate: true } item &&
+                MessageBox.Show(this, "追加した差し込みと本文の変更を取り消し、登録時の内容に戻しますか？",
+                    "元に戻す", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+                == MessageBoxResult.Yes)
+                item.ResetRichEdit();
+        }
+
         private void OnEditSnapshotText(object sender, RoutedEventArgs e)
         {
             if (_vm.SelectedItem is not { Snapshot: { } snapshot, CanEditSnapshotText: true } item) return;
             if (snapshot.Count > 1 && MessageBox.Show(this,
                 "通常のテキスト項目に変換します。保存するとメンションや書式など、文字以外の情報が失われます。\n"
-                + "残したい場合は「クリップボードから差し替え」を使ってください。\n\n変換して本文を編集しますか？",
+                + "残したい場合は、書式を保って編集するか、コピーし直して差し替えてください。\n\n変換して本文を編集しますか？",
                 "本文を編集", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
                 != MessageBoxResult.Yes) return;
 
@@ -66,6 +88,81 @@ namespace MyTaskTray
                 "クリップボードから差し替え", MessageBoxButton.YesNo, MessageBoxImage.Question,
                 MessageBoxResult.No) == MessageBoxResult.Yes)
                 item.Snapshot = replacement;
+        }
+
+        internal Action? ResetRepeat { get; set; }
+        internal void OpenRepeatSettings()
+        {
+            ActionSettingsPopup.IsOpen = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => RepeatSection.BringIntoView()));
+        }
+        private void ClearRepeat(object sender, RoutedEventArgs e)
+        {
+            ResetRepeat?.Invoke();
+            MessageBox.Show(this, "繰り返しコピーの記録と通知を消去しました。");
+        }
+
+        internal void EditSets() => ShowWorkSets(null);
+        private void EditWorkSets(object sender, RoutedEventArgs e) => ShowWorkSets(null);
+
+        private void ShowWorkSets(string? id)
+        {
+            ActionSettingsPopup.IsOpen = false;
+            foreach (var item in _vm.Items)
+                if (string.IsNullOrWhiteSpace(item.Id)) item.Id = ClipItem.NewId();
+            WorkSetEditor editor = new(_vm.ToSettings("", "", null)) { Owner = this };
+            if (id != null) editor.Sets.SelectedIndex = Math.Max(0, editor.Results.FindIndex(s => s.Id == id));
+            if (editor.ShowDialog() == true)
+            {
+                _vm.WorkSets = editor.Results;
+                _vm.TemplateOptionsEdited();
+            }
+        }
+
+        private void EditFixedVariables(object sender, RoutedEventArgs e)
+        {
+            ActionSettingsPopup.IsOpen = false;
+            using var window = new VariablesWindow(_vm.Items, _vm.FixedVariables, _vm.WorkSets) { Owner = this };
+            window.ShowDialog();
+            if (window.Changed) _vm.TemplateOptionsEdited();
+        }
+
+        internal void UpdateFavorites(HashSet<string> ids) => _vm.PaletteFavorites = [.. ids];
+
+        internal void EditPaletteEntry(PaletteEntry entry)
+        {
+            if (entry.Set != null)
+            {
+                ShowWorkSets(entry.Set.Id);
+                return;
+            }
+            if (entry.Rule != null)
+            {
+                ShowRules(entry.Rule.Id);
+                return;
+            }
+            if (_vm.Items.FirstOrDefault(i => i.Id == entry.Item?.Id) is not { } item) return;
+            ClearFilter();
+            _vm.SelectedItem = item;
+            ItemsList.ScrollIntoView(_vm.SelectedOutlineRow);
+        }
+
+        private void ClearPaletteHistory(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show(this, "使用回数と最終使用日時を今すぐ消去しますか？ お気に入りは残ります。",
+                "利用履歴", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes
+                && !PaletteHistory.Local.Clear()) MessageBox.Show(this, "利用履歴を消去できませんでした。");
+        }
+
+        private void EditSelectionRules(object sender, RoutedEventArgs e) => ShowRules(null);
+
+        private void ShowRules(string? ruleId)
+        {
+            ActionSettingsPopup.IsOpen = false;
+            SelectionRulesWindow editor = new(_vm.SelectionRules) { Owner = this };
+            if (ruleId != null) editor.Rows.SelectedIndex = Math.Max(0, editor.Rules.FindIndex(r => r.Id == ruleId));
+            if (editor.ShowDialog() == true && !_vm.SelectionRules.SequenceEqual(editor.Rules))
+                _vm.SelectionRules = editor.Rules;
         }
 
         private void OnOpenHotKeySettings(object sender, RoutedEventArgs e)

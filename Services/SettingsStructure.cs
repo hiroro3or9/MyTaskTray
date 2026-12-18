@@ -11,11 +11,25 @@ namespace MyTaskTray.Services
         public static bool Normalize(AppSettings settings)
         {
             bool changed = false;
+            Dictionary<string, string> variables = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, value) in settings.FixedVariables ?? [])
+                if (TemporaryMemory.ValidName(name) && value != null) variables.TryAdd(name.Trim(), value);
+            settings.FixedVariables = variables;
+            settings.WorkSets ??= [];
+            settings.WorkSets = settings.WorkSets.Where(s => s != null && s.Steps != null &&
+                !string.IsNullOrWhiteSpace(s.Name) && !string.IsNullOrWhiteSpace(s.Id) &&
+                s.Steps.All(step => step != null && Enum.IsDefined(step.Kind) && step.Argument != null && step.Reference != null))
+                .DistinctBy(s => s.Id).ToList();
             settings.Items ??= [];
             settings.Categories ??= [];
             settings.RegularMenu ??= [];
             settings.ContextualMenu ??= [];
 
+            foreach (var item in settings.Items)
+            {
+                item.OptionalFields = new(item.OptionalFields ?? [], StringComparer.OrdinalIgnoreCase);
+                item.RememberFields = new(item.RememberFields ?? [], StringComparer.OrdinalIgnoreCase);
+            }
             changed |= EnsureItemIds(settings.Items);
             changed |= NormalizeCategories(settings);
 

@@ -101,7 +101,7 @@ namespace MyTaskTray
             ForegroundApp appContext,
             string bulkHint)
         {
-            if (item.IsSnapshot) return item.SnapshotInfo;
+            if (item.ShowOriginal) return item.SnapshotInfo;
             string raw = Truncate(item.Text, 200);
             DateTime now = DateTime.Now;
 
@@ -113,15 +113,10 @@ namespace MyTaskTray
             }, appContext);
 
             // 選択肢は、設定画面のプレビューと同じ規則で先頭のものを代表として出す
-            string expanded = TemplateEngine.Expand(
-                item.Text,
-                now,
-                item.SequenceValue,
-                values with
-                {
-                    Choices = TemplateEngine.GetDefaultChoices(
-                        item.Text, now, item.SequenceValue, values),
-                });
+            values = values with { Choices = TemplateEngine.GetDefaultChoices(item.Text, now, item.SequenceValue, values) };
+            string expanded = item.IsRichTemplate
+                ? item.RenderRich(now, values)?.Text ?? RichTemplate.Error
+                : TemplateEngine.Expand(item.Text, now, item.SequenceValue, values);
 
             IReadOnlyList<string> inputNames = TemplateEngine.GetInputNames(item.Text);
             string inputHint = inputNames.Count == 0
@@ -169,12 +164,29 @@ namespace MyTaskTray
                 return;
             }
 
-            if (item.Snapshot is { } snapshot)
+            if (item.ShowOriginal && item.Snapshot is { } snapshot)
             {
                 if (!ClipboardService.RestoreRegistered(snapshot, _menuHost.Handle))
                     ToastWindow.ShowToast("復元できませんでした", "保存データやクリップボードの使用状況を確認してください。");
-                else if (_settings.ShowCopyNotification)
-                    ToastWindow.ShowToast("コピーしました", item.Name);
+                else
+                {
+                    RecordUsage("item:" + item.Id);
+                    if (_settings.ShowCopyNotification) ToastWindow.ShowToast("コピーしました", item.Name);
+                }
+                return;
+            }
+
+            if (item.UseForms)
+            {
+                var target = _selectionTarget;
+                InvokeAfterMenuClose(() => StartPalette(target, appContext, item));
+                return;
+            }
+            if (item.UseVariables && TemplateEngine.VariableKeys(item.Text).Count > 0)
+            {
+                var sequence = ClipboardService.GetSequenceNumber();
+                var source = item.HasSmartCondition || TemplateEngine.ContainsClipboard(item.Text) ? clipboard() : "";
+                InvokeAfterMenuClose(() => CopyVariableItem(item, appContext, source, captures, sequence));
                 return;
             }
 
@@ -429,21 +441,17 @@ namespace MyTaskTray
             IReadOnlyList<IReadOnlyDictionary<string, string>> rows =
                 captures.Count > 0 ? captures : EmptyCaptureRows;
 
-            StringBuilder builder = new();
-            for (int i = 0; i < rows.Count; i++)
+            RichOutput? rich = item.RenderRich(now, values);
+            if (item.IsRichTemplate && rich == null)
             {
-                if (i > 0)
-                {
-                    builder.Append('\n');
-                }
-
-                builder.Append(TemplateEngine.Expand(
-                    item.Text, now, item.SequenceValue, values with { Matches = rows[i] }));
+                ToastWindow.ShowToast("コピーできません", RichTemplate.Error);
+                return;
             }
-
-            string value = builder.ToString();
-
-            if (!ClipboardService.TryCopy(value, item.Format))
+            string value = rich?.Text ?? PaletteCatalog.ExpandRows(item, rows, now, values);
+            bool copied = rich != null
+                ? ClipboardService.RestoreRegistered(rich.Payload, _menuHost.Handle)
+                : ClipboardService.TryCopy(value, item.Format);
+            if (!copied)
             {
                 System.Windows.MessageBox.Show(
                     "クリップボードにコピーできませんでした。他のアプリがクリップボードを使用している可能性があります。",
@@ -455,7 +463,7 @@ namespace MyTaskTray
 
             if (_settings.ShowCopyNotification)
             {
-                if (string.IsNullOrEmpty(value))
+                if (rich == null && string.IsNullOrEmpty(value))
                 {
                     // 空の文字列はクリップボードを空にする動作になるため、そのまま伝える
                     ToastWindow.ShowToast("クリップボードを空にしました", "コピーする文字列が空の項目です");
@@ -482,11 +490,22 @@ namespace MyTaskTray
                 }
             }
 
+            CommitItem(item);
+        }
+
+        private void CommitItem(ClipItem item)
+        {
+            RecordUsage("item:" + item.Id);
+            AdvanceSequence(item);
+        }
+
+        private void AdvanceSequence(ClipItem item)
+        {
             // 連番を使った場合はカウンターを進めて保存する
             if (item.UsesSequence)
             {
                 bool sequenceReset = item.AdvanceSequence();
-                TrySaveSettings();
+                if (!TrySaveSettings()) ToastWindow.ShowToast("連番を保存できません", "再起動後に同じ番号が使われる可能性があります。");
 
                 // 設定画面は開いた時点の複製を持っているため、進んだ番号は自動では伝わらない。
                 // 保存時に突き合わせるので値は失われないが、開いているあいだ

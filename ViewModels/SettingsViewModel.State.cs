@@ -39,6 +39,27 @@ namespace MyTaskTray.ViewModels
                 SplitHotKey = SplitHotKey.Trim(),
                 JoinHotKey = JoinHotKey.Trim(),
                 RestoreSplitClipboard = RestoreSplitClipboard,
+                RestoreFormClipboard = RestoreFormClipboard,
+                WorkSets = WorkSets.Select(s => s.Copy()).ToList(),
+                RepeatEnabled = RepeatEnabled,
+                RepeatKeysOnly = RepeatKeysOnly,
+                RepeatExcludedApps = RepeatExcludedApps.Trim(),
+                RepeatHotKey = RepeatHotKey.Trim(),
+                WorkSetHotKey = WorkSetHotKey.Trim(),
+                RestoreWorkSetClipboard = RestoreWorkSetClipboard,
+                ExampleHotKey = ExampleHotKey.Trim(),
+                FormHotKey = FormHotKey.Trim(),
+                MemoryHotKey = MemoryHotKey.Trim(),
+                FixedVariables = new(FixedVariables, StringComparer.OrdinalIgnoreCase),
+                PaletteHotKey = PaletteHotKey.Trim(),
+                ShowPalette = ShowPalette,
+                RestorePaletteClipboard = RestorePaletteClipboard,
+                PaletteCopyOnEnter = PaletteCopyOnEnter,
+                PaletteCenter = PaletteCenter,
+                PaletteFavorites = [.. PaletteFavorites],
+                SelectionHotKey = SelectionHotKey.Trim(),
+                RestoreSelectionClipboard = RestoreSelectionClipboard,
+                SelectionRules = [.. SelectionRules],
                 ActionStates = actionStates,
                 SprintAnchorDate = validatedSprint?.AnchorDate,
                 SprintLengthDays = validatedSprint?.LengthDays ?? 14,
@@ -173,9 +194,10 @@ namespace MyTaskTray.ViewModels
             // すべて保存対象プロパティの変更を起点にしている。
             // 保存対象をここでも個別に列挙すると、新しいプロパティを追加したときに
             // 未保存判定だけを足し忘れるため、原則としてすべて変更ありとみなす。
-            // 唯一、トレイ側で進んだ連番の取り込みは利用者の編集ではないので除外する。
+            // トレイ側で進んだ連番と編集箇所の選択は除外する。本文の変更は Text で通知される。
             bool adoptingExternalSequence = e.PropertyName == nameof(ClipItem.SequenceValue)
                 && _adoptingSequence;
+            if (e.PropertyName is nameof(ClipItem.RichIndex) or nameof(ClipItem.EditorText)) return;
             if (!adoptingExternalSequence)
             {
                 IsDirty = true;
@@ -245,6 +267,8 @@ namespace MyTaskTray.ViewModels
         {
             switch (e.PropertyName)
             {
+                case nameof(ClipItem.RichParts):
+                case nameof(ClipItem.UseVariables):
                 case nameof(ClipItem.Text):
                     OnPropertyChanged(nameof(Preview));
                     OnPropertyChanged(nameof(IsSequenceVisible));
