@@ -41,14 +41,22 @@ namespace MyTaskTray
                 return;
             }
 
-            string value = _vm.Preview;
-            if (string.IsNullOrEmpty(value))
+            string value = _vm.BuildPreview(out var rich);
+            if (_vm.SelectedItem?.IsRichTemplate == true && rich == null)
+            {
+                MessageBox.Show(this, RichTemplate.Error);
+                return;
+            }
+            if (rich == null && string.IsNullOrEmpty(value))
             {
                 return;
             }
 
             // プレビューは既に形式ごとの後処理を通してあるので、ここでは載せ方だけを合わせる
-            if (ClipboardService.TryCopy(value, _vm.SelectedItem?.Format ?? ClipFormat.Plain))
+            bool copied = rich != null
+                ? ClipboardService.RestoreRegistered(rich.Payload, new System.Windows.Interop.WindowInteropHelper(this).Handle)
+                : ClipboardService.TryCopy(value, _vm.SelectedItem?.Format ?? ClipFormat.Plain);
+            if (copied)
             {
                 ToastWindow.ShowToast("コピーしました", TemplateEngine.ToSingleLine(value, 120));
             }

@@ -55,7 +55,7 @@ namespace MyTaskTray
             {
                 Title = Heading.Text = "クリップボードをそのまま登録";
                 PreviewHeading.Text = "登録内容のプレビュー";
-                EscapeHint.Text = $"保存形式　{string.Join(" / ", formats)}\n対応形式のみ設定ファイルに暗号化せず保存します。登録後は設定画面で内容を差し替えられます。";
+                EscapeHint.Text = $"保存形式　{string.Join(" / ", formats)}\n対応形式のみ設定ファイルに暗号化せず保存します。登録後は設定画面で、対応する HTML に差し込みを追加したり、内容を差し替えたりできます。";
                 EscapeHint.Visibility = Visibility.Visible;
             }
 

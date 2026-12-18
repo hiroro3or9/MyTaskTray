@@ -26,7 +26,7 @@ public sealed partial class TrayIconManager
             if (output.NeedsInput) output = PaletteInputs.Ask(null, entry, catalog, now);
             if (output == null || _disposed || !_settings.Items.Contains(item)) return;
             if (!output.CanExecute || output.Expired ||
-                !new WorkflowClipboard(sequence, null).WriteFormats(WorkflowClipboard.Payload(output.Text, item.Format), _menuHost.Handle))
+                !new WorkflowClipboard(sequence, null).WriteFormats(output.Payload ?? WorkflowClipboard.Payload(output.Text, item.Format), _menuHost.Handle))
             {
                 ToastWindow.ShowToast("コピーを中止しました", output.CanExecute ? "期限またはクリップボードを確認してください。" : output.Error);
                 return;

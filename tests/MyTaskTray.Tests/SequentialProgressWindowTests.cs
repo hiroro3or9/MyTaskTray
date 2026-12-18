@@ -36,6 +36,7 @@ public sealed class SequentialProgressWindowTests
                     {
                         Source = new Uri("/MyTaskTray;component/Themes/Controls.xaml", UriKind.Relative),
                     });
+                    CheckRichEditor();
                     RepeatNotice notice = new();
                     Layout(notice);
                     Assert.False(notice.ShowActivated);
@@ -171,6 +172,60 @@ public sealed class SequentialProgressWindowTests
             }
             finally { app.Shutdown(); }
         });
+    }
+
+    private static void CheckRichEditor()
+    {
+        var snapshot = WorkflowClipboard.Payload("田中 連絡", Models.ClipFormat.Plain);
+        snapshot["HTML Format"] = System.Text.Encoding.UTF8.GetBytes(
+            CfHtml.Build("<span data-mention='1'>田中</span> <b>連絡</b>") + "\0");
+        var window = new SettingsWindow(new Models.AppSettings
+        {
+            Items = [new() { Id = "rich", Name = "書式", Snapshot = snapshot }, new() { Id = "plain", Text = "普通" }]
+        });
+        var vm = (ViewModels.SettingsViewModel)window.DataContext;
+        void Refresh()
+        {
+            var root = (FrameworkElement)window.Content;
+            root.Measure(new Size(980, 800));
+            root.Arrange(new Rect(0, 0, 980, 800));
+            root.UpdateLayout();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+        }
+        try
+        {
+            vm.SelectedItem = vm.Items[0];
+            Refresh();
+            window.RichEditButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Refresh();
+            Assert.Equal("連絡", window.TextBox_Content.Text);
+            Assert.Equal(0, window.RichSectionBox.SelectedIndex);
+            window.TextBox_Content.SelectAll();
+            window.TextBox_Content.SelectedText = "{seq}";
+            window.RichSectionBox.SelectedIndex = 1;
+            Refresh();
+            Assert.Empty(window.TextBox_Content.Text);
+            window.TextBox_Content.SelectedText = " です";
+            Refresh();
+            Assert.Equal("田中 1 です", vm.Preview);
+            Assert.True(vm.IsDirty);
+            vm.MarkSaved();
+            window.RichSectionBox.SelectedIndex = 0;
+            Refresh();
+            Assert.False(vm.IsDirty);
+            Assert.Equal("{seq}", window.TextBox_Content.Text);
+            vm.SelectedItem = vm.Items[1];
+            Refresh();
+            Assert.Equal("普通", window.TextBox_Content.Text);
+            window.TextBox_Content.SelectAll();
+            window.TextBox_Content.SelectedText = "変更";
+            Assert.Equal("変更", vm.SelectedItem.Text);
+        }
+        finally
+        {
+            vm.MarkSaved();
+            window.Close();
+        }
     }
 
     private static void Layout(Window window)

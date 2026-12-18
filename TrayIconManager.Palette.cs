@@ -163,7 +163,7 @@ public sealed partial class TrayIconManager
                 MessageBoxResult.No) != MessageBoxResult.Yes) return;
             var clipboard = new WorkflowClipboard(number, backedUp ? original : null);
             run.Clipboard = clipboard;
-            var payload = entry.Item?.Snapshot ?? WorkflowClipboard.Payload(window.Result.Text, entry.Item?.Format ?? ClipFormat.Plain);
+            var payload = window.Result.Payload ?? WorkflowClipboard.Payload(window.Result.Text, entry.Item?.Format ?? ClipFormat.Plain);
             if (!await PaletteDelivery.TryOutput(clipboard, _menuHost.Handle, payload, copy,
                 formItem == null && !formsOnly ? settings.RestorePaletteClipboard : settings.RestoreFormClipboard, () => Active() && !window.Result.Expired, Verify, InputInjector.TrySendPaste))
             {

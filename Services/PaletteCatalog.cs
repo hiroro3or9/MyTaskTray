@@ -4,6 +4,7 @@ namespace MyTaskTray.Services;
 
 internal sealed record PaletteOutput(string Text, string Error = "", bool NeedsInput = false, DateTimeOffset? Expires = null)
 {
+    internal Dictionary<string, byte[]>? Payload { get; init; }
     internal uint? CapturedSequence { get; init; }
     internal IReadOnlyDictionary<string,string>? FormAnswers { get; init; }
     internal Dictionary<string, string>? SaveAfterOutput { get; init; }
@@ -79,8 +80,9 @@ internal sealed class PaletteCatalog(AppSettings settings, ForegroundApp app, st
                 return PaletteOutput.Invalid("変換できません。");
             }
             var item = entry.Item!;
-            if (item.Snapshot is { } snapshot)
-                return ClipboardService.IsValidSnapshot(snapshot) ? new(item.SnapshotInfo) : PaletteOutput.Invalid(item.SnapshotInfo);
+            if (item.ShowOriginal && item.Snapshot is { } snapshot)
+                return ClipboardService.IsValidSnapshot(snapshot)
+                    ? new(item.SnapshotInfo) { Payload = snapshot } : PaletteOutput.Invalid(item.SnapshotInfo);
             if (TemplateEngine.ContainsClipboard(item.Text) && string.IsNullOrWhiteSpace(source))
                 return PaletteOutput.Invalid("差し込みに使える文字列をコピーしてください。");
             if (TemplateEngine.ContainsClipboardDate(item.Text) && !TemplateEngine.CanParseClipboardDate(source))
@@ -89,6 +91,10 @@ internal sealed class PaletteCatalog(AppSettings settings, ForegroundApp app, st
             bool pending = (item.UseForms && fields == null && TemplateEngine.FormFields(item.Text).Count > 0)
                 || variables is { Missing.Count: > 0 } || (inputs == null && item.UsesInputs) || (choices == null && item.UsesChoices);
             var values = Values(item) with { Inputs = inputs, Choices = choices, Variables = variables?.Resolved, Fields = fields };
+            if (item.IsRichTemplate)
+                return item.RenderRich(now, values) is { } rich
+                    ? new PaletteOutput(rich.Text, NeedsInput: pending, Expires: variables?.Expires) { Payload = rich.Payload }
+                    : PaletteOutput.Invalid(RichTemplate.Error);
             var buffer = new System.Text.StringBuilder();
             int count = 0;
             foreach (string row in ExpandedLines(item, entry.Rows, now, values))

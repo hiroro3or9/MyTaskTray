@@ -93,6 +93,42 @@ public sealed class WorkflowTests
     }
 
     [Fact]
+    public void SplitPasteAndRestoreUseSequenceAfterClose()
+    {
+        uint number = 1;
+        List<string> values = [];
+        bool Write(Dictionary<string, byte[]> data, IntPtr owner, uint? expected, out uint written)
+        {
+            Assert.Equal(number, expected);
+            values.Add(System.Text.Encoding.Unicode.GetString(data["UnicodeText"]).TrimEnd('\0'));
+            number++;
+            written = ClipboardService.CloseAndGetWrittenSequence(owner,
+                () => { number += 3; return true; }, () => number, () => owner);
+            return written != 0;
+        }
+
+        var original = WorkflowClipboard.Payload("A,B", ClipFormat.Plain);
+        var clipboard = new WorkflowClipboard(number, original, () => number, Write);
+        foreach (var item in WorkflowList.Split("A,B", SplitMode.Auto).List.Items)
+        {
+            Assert.True(clipboard.Write(item.Value, 1));
+            Assert.True(clipboard.Current);
+        }
+        clipboard.Restore(1);
+        Assert.Equal(new[] { "A", "B", "A,B" }, values);
+    }
+
+    [Fact]
+    public void RejectUnconfirmedClipboardWriteAfterClose()
+    {
+        Assert.Equal(0u, ClipboardService.CloseAndGetWrittenSequence(1, () => false, () => 5, () => 1));
+        Assert.Equal(0u, ClipboardService.CloseAndGetWrittenSequence(1, () => true, () => 0, () => 1));
+        Assert.Equal(0u, ClipboardService.CloseAndGetWrittenSequence(1, () => true, () => 5, () => 2));
+        uint number = 5;
+        Assert.Equal(0u, ClipboardService.CloseAndGetWrittenSequence(1, () => true, () => number++, () => 1));
+    }
+
+    [Fact]
     public void ClipboardOwnershipRequiresKnownUnchangedNumber()
     {
         Assert.False(WorkflowClipboard.Matches(0, 0));

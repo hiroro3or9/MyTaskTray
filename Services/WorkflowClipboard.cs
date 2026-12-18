@@ -2,7 +2,7 @@ using System.Text;
 
 namespace MyTaskTray.Services;
 
-// 退避内容はこの実行でのみ保持する。書き込み中の番号をロック内で受け取る。
+// 退避内容はこの実行でのみ保持する。書き込み後に所有者を確認した更新番号を引き継ぐ。
 internal sealed class WorkflowClipboard(uint sequence, Dictionary<string, byte[]>? original,
     Func<uint>? readSequence = null, WorkflowClipboard.Writer? write = null)
 {
