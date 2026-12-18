@@ -13,7 +13,18 @@ internal sealed record RichOutput(string Text, Dictionary<string, byte[]> Payloa
 internal sealed class RichTemplate
 {
     internal const string Error = "元の書式と本文の対応、または展開後のサイズを確認してください。";
-    private sealed record Slot(int HtmlStart, int HtmlLength, int PlainStart, int PlainLength, string Original);
+    private sealed record Slot(int HtmlStart, int HtmlLength, int PlainStart, int PlainLength,
+        string Original, int Line, Element[] Parents);
+
+    private sealed record Element(string Name, bool Locked, int Start, string Opening)
+    {
+        internal int CloseStart { get; set; }
+        internal int End { get; set; }
+        internal bool Inline => Name is "a" or "b" or "strong" or "i" or "em" or "u" or "s" or "strike"
+            or "span" or "font" or "mark" or "small" or "big" or "sub" or "sup" or "code" or "del" or "ins";
+    }
+
+    internal int? LineKey(int index) => _slots.ElementAtOrDefault(index)?.Line;
     private readonly List<Slot> _slots = [];
     private readonly List<string> _locked = [];
     private readonly string _plain, _header, _before, _fragment, _after;
@@ -74,7 +85,9 @@ internal sealed class RichTemplate
 
     private void MapText()
     {
-        var stack = new Stack<(string Name, bool Locked)>();
+        var stack = new Stack<Element>();
+        Element[] appendParents = [];
+        int line = 0;
         int cursor = 0, pos = 0, count = 0;
         int appendAt = _fragment.Length;
         bool aligned = true;
@@ -91,23 +104,35 @@ internal sealed class RichTemplate
                 string tag = token.Groups[2].Value.ToLowerInvariant();
                 if (tag is "script" or "style" or "textarea" or "title" or "iframe" or "svg" or "template")
                     throw new FormatException();
+                if (tag is "br" or "p" or "div" or "li" or "tr" or "hr" or "blockquote" or "pre"
+                    or "h1" or "h2" or "h3" or "h4" or "h5" or "h6")
+                    line = _slots.Count;
                 if (token.Groups[1].Length != 0)
                 {
                     if (!stack.TryPop(out var previous) || previous.Name != tag) throw new FormatException();
+                    previous.CloseStart = token.Index;
+                    previous.End = pos;
                     // 最後の段落が閉じる前に足す。メンションやリンクの内側には追加しない。
                     if (!previous.Locked && tag is ("p" or "div" or "li") && appendAt == _fragment.Length
                         && !stack.Any(t => t.Name == "a"))
+                    {
                         appendAt = token.Index;
+                        appendParents = [previous, .. stack];
+                    }
                 }
                 else if (tag is not ("br" or "img" or "hr" or "wbr" or "meta" or "link" or "input" or "col")
                     && !raw.EndsWith("/>", StringComparison.Ordinal))
-                    stack.Push((tag, locked || tag == "at" || Protected.IsMatch(raw)));
+                {
+                    if (stack.Count >= 256) throw new FormatException();
+                    stack.Push(new Element(tag, locked || tag == "at" || Protected.IsMatch(raw), token.Index, raw));
+                }
                 continue;
             }
 
             string decoded = WebUtility.HtmlDecode(raw).Replace('\u00a0', ' ');
             if (string.IsNullOrWhiteSpace(decoded)) continue;
             appendAt = _fragment.Length;
+            appendParents = [];
             if (!aligned) continue;
             string core = decoded.Trim();
             // Teams の表示名では @ が片方の形式にだけ含まれることがある。
@@ -120,7 +145,9 @@ internal sealed class RichTemplate
                 aligned = false;
                 continue;
             }
-            bool prefixed = comparable.AsSpan(cursor, index - cursor).Contains('@');
+            var gap = comparable.AsSpan(cursor, index - cursor);
+            if (gap.ContainsAny('\r', '\n')) line = _slots.Count;
+            bool prefixed = gap.Contains('@');
             cursor = index + key.Length;
             if (locked || prefixed)
             {
@@ -144,7 +171,7 @@ internal sealed class RichTemplate
                 aligned = false;
                 continue;
             }
-            _slots.Add(new(token.Index + left, right - left, index, core.Length, original));
+            _slots.Add(new(token.Index + left, right - left, index, core.Length, original, line, stack.ToArray()));
             if (_slots.Count > 256) throw new FormatException();
         }
         if (stack.Count != 0 || pos != _fragment.Length) throw new FormatException();
@@ -155,7 +182,7 @@ internal sealed class RichTemplate
             _locked.Clear();
             _locked.Add(TemplateEngine.ToSingleLine(_plain, 300));
         }
-        _slots.Add(new(appendAt, 0, _plain.Length, 0, ""));
+        _slots.Add(new(appendAt, 0, _plain.Length, 0, "", _slots.Count, appendParents));
     }
 
     private static bool IsGap(ReadOnlySpan<char> gap)
@@ -163,6 +190,42 @@ internal sealed class RichTemplate
         foreach (char c in gap)
             if (!char.IsWhiteSpace(c) && c is not ('@' or '\u200b' or '\ufeff')) return false;
         return true;
+    }
+
+    // 文字だけを span で囲んでも親のリンクや下線は解除できない。専用のタグは取り除き、
+    // 複数行をまたぐタグは対象部分の前で閉じて後ろで再開する。保護部分には触れない。
+    private int AppendPlain(StringBuilder html, int previous, Slot slot, string escaped)
+    {
+        int start = slot.HtmlStart, end = start + slot.HtmlLength;
+        var close = new StringBuilder();
+        var reopen = new Stack<string>();
+        bool inherited = false;
+        foreach (var parent in slot.Parents)
+        {
+            if (!parent.Inline)
+            {
+                // 段落やリストなどの構造は残し、ブロックからの継承を文字部分で打ち消す。
+                inherited = slot.Parents.Any(p => !p.Inline && (p.Opening.Contains(' ')
+                    || p.Name is not ("div" or "p" or "li" or "ul" or "ol")));
+                break;
+            }
+            if (parent.Start + parent.Opening.Length == start)
+                start = parent.Start;
+            else
+                close.Append("</").Append(parent.Name).Append('>');
+            if (parent.CloseStart == end)
+                end = parent.End;
+            else
+                reopen.Push(parent.Opening);
+        }
+
+        html.Append(_fragment, previous, start - previous).Append(close);
+        if (inherited)
+            html.Append("<span style=\"font:initial;color:initial;text-decoration:none;background:transparent\">");
+        html.Append(escaped);
+        if (inherited) html.Append("</span>");
+        foreach (string opening in reopen) html.Append(opening);
+        return end;
     }
 
     internal RichOutput? Render(ClipItem item, DateTime now, ExpandValues values)
@@ -179,13 +242,22 @@ internal sealed class RichTemplate
             // GUID や乱数も 1 回だけ評価し、同じ値から両形式を作る。
             string value = TemplateEngine.Expand(parts[i], now, item.SequenceValue, values);
             if (value.Contains('\0') || value.Length > WorkflowList.MaxLength - text.Length) return null;
-            if (value == slot.Original) continue;
+            bool plainLine = item.PlainRichLines?.Contains(slot.Line) == true && (slot.HtmlLength > 0 || value.Length > 0);
+            if (!plainLine && value == slot.Original) continue;
             changed = true;
-            text.Append(_plain, p, slot.PlainStart - p).Append(value);
-            html.Append(_fragment, h, slot.HtmlStart - h)
-                .Append(CfHtml.Escape(value).ReplaceLineEndings("<br>"));
+            text.Append(_plain, p, slot.PlainStart - p);
+            if (value == slot.Original) text.Append(_plain, slot.PlainStart, slot.PlainLength);
+            else text.Append(value);
             p = slot.PlainStart + slot.PlainLength;
-            h = slot.HtmlStart + slot.HtmlLength;
+            string escaped = CfHtml.Escape(value).ReplaceLineEndings("<br>");
+            if (plainLine)
+                h = AppendPlain(html, h, slot, escaped);
+            else
+            {
+                html.Append(_fragment, h, slot.HtmlStart - h).Append(escaped);
+                h = slot.HtmlStart + slot.HtmlLength;
+            }
+            if (html.Length > ClipboardService.MaxSnapshotBytes) return null;
         }
         if (!changed) return new(_plain, item.Snapshot);
         string plain = text.Append(_plain, p, _plain.Length - p).ToString();

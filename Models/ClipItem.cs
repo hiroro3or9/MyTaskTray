@@ -385,7 +385,31 @@ namespace MyTaskTray.Models
             get => _richParts;
             set => Set(ref _richParts, value, nameof(RichParts), nameof(IsRichTemplate), nameof(ShowOriginal),
                 nameof(ShowEditor), nameof(RichLabels), nameof(ProtectedText), nameof(RichIndex),
-                nameof(EditorText), nameof(TextPreview));
+                nameof(EditorText), nameof(IsRichLinePlain), nameof(TextPreview));
+        }
+
+        // 元の行の先頭の編集箇所をキーにする。差し込みで文字数や改行が変わってもずれない。
+        private HashSet<int>? _plainRichLines;
+
+        [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        internal HashSet<int>? PlainRichLines
+        {
+            get => _plainRichLines;
+            set => Set(ref _plainRichLines, value, nameof(PlainRichLines), nameof(IsRichLinePlain));
+        }
+
+        [JsonIgnore]
+        public bool IsRichLinePlain
+        {
+            get => IsRichTemplate && Layout?.LineKey(RichIndex) is int key && PlainRichLines?.Contains(key) == true;
+            set
+            {
+                if (!IsRichTemplate || Layout?.LineKey(RichIndex) is not int key || IsRichLinePlain == value) return;
+                HashSet<int> lines = new(PlainRichLines ?? []);
+                if (value) lines.Add(key);
+                else lines.Remove(key);
+                PlainRichLines = lines.Count == 0 ? null : lines;
+            }
         }
 
         internal RichTemplate? Layout => _layout ??= RichTemplate.Parse(Snapshot);
@@ -404,7 +428,7 @@ namespace MyTaskTray.Models
             set
             {
                 if (RichParts != null && value >= 0 && value < RichParts.Length)
-                    Set(ref _richIndex, value, nameof(RichIndex), nameof(EditorText));
+                    Set(ref _richIndex, value, nameof(RichIndex), nameof(EditorText), nameof(IsRichLinePlain));
             }
         }
 
@@ -434,6 +458,7 @@ namespace MyTaskTray.Models
         internal void ResetRichEdit()
         {
             _richIndex = 0;
+            PlainRichLines = null;
             RichParts = null;
             Text = string.Empty;
         }
@@ -478,6 +503,7 @@ namespace MyTaskTray.Models
             Id = Id,
             Snapshot = Snapshot,
             RichParts = RichParts?.ToArray(),
+            PlainRichLines = PlainRichLines?.ToHashSet(),
             Name = Name,
             UseForms = UseForms,
             OptionalFields = new(OptionalFields ?? [], StringComparer.OrdinalIgnoreCase),

@@ -200,10 +200,17 @@ public sealed class SequentialProgressWindowTests
             Refresh();
             Assert.Equal("連絡", window.TextBox_Content.Text);
             Assert.Equal(0, window.RichSectionBox.SelectedIndex);
+            vm.MarkSaved();
+            Assert.False(window.PlainRichLineBox.IsChecked);
+            window.PlainRichLineBox.IsChecked = true;
+            Refresh();
+            Assert.True(vm.SelectedItem!.IsRichLinePlain);
+            Assert.True(vm.IsDirty);
             window.TextBox_Content.SelectAll();
             window.TextBox_Content.SelectedText = "{seq}";
             window.RichSectionBox.SelectedIndex = 1;
             Refresh();
+            Assert.False(window.PlainRichLineBox.IsChecked);
             Assert.Empty(window.TextBox_Content.Text);
             window.TextBox_Content.SelectedText = " です";
             Refresh();
@@ -213,6 +220,7 @@ public sealed class SequentialProgressWindowTests
             window.RichSectionBox.SelectedIndex = 0;
             Refresh();
             Assert.False(vm.IsDirty);
+            Assert.True(window.PlainRichLineBox.IsChecked);
             Assert.Equal("{seq}", window.TextBox_Content.Text);
             vm.SelectedItem = vm.Items[1];
             Refresh();

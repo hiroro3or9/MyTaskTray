@@ -197,7 +197,7 @@ namespace MyTaskTray.ViewModels
             // トレイ側で進んだ連番と編集箇所の選択は除外する。本文の変更は Text で通知される。
             bool adoptingExternalSequence = e.PropertyName == nameof(ClipItem.SequenceValue)
                 && _adoptingSequence;
-            if (e.PropertyName is nameof(ClipItem.RichIndex) or nameof(ClipItem.EditorText)) return;
+            if (e.PropertyName is nameof(ClipItem.RichIndex) or nameof(ClipItem.EditorText) or nameof(ClipItem.IsRichLinePlain)) return;
             if (!adoptingExternalSequence)
             {
                 IsDirty = true;
@@ -267,6 +267,7 @@ namespace MyTaskTray.ViewModels
         {
             switch (e.PropertyName)
             {
+                case nameof(ClipItem.PlainRichLines):
                 case nameof(ClipItem.RichParts):
                 case nameof(ClipItem.UseVariables):
                 case nameof(ClipItem.Text):

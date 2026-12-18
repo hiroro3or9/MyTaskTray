@@ -594,6 +594,10 @@
                                     <ComboBox x:Name="RichSectionBox" ItemsSource="{Binding SelectedItem.RichLabels}"
                                               SelectedIndex="{Binding SelectedItem.RichIndex, Mode=TwoWay}" />
                                 </DockPanel>
+                                <CheckBox x:Name="PlainRichLineBox" Margin="0,7,0,2"
+                                          Content="この行だけプレーンテキストにする"
+                                          IsChecked="{Binding SelectedItem.IsRichLinePlain, Mode=TwoWay}"
+                                          ToolTip="同じ行の文字と差し込みから太字・色・リンクなどを外します。メンションは保持します。チェックを外すと元の書式に戻ります。" />
                             </StackPanel>
                         </Grid>
 
