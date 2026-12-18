@@ -37,7 +37,7 @@ namespace MyTaskTray
         private void OnResetRichEdit(object sender, RoutedEventArgs e)
         {
             if (_vm.SelectedItem is { IsRichTemplate: true } item &&
-                MessageBox.Show(this, "追加した差し込みと本文の変更を取り消し、登録時の内容に戻しますか？",
+                MessageBox.Show(this, "差し込み・本文・行ごとの書式変更を取り消し、登録時の内容に戻しますか？",
                     "元に戻す", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
                 == MessageBoxResult.Yes)
                 item.ResetRichEdit();

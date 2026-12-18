@@ -32,6 +32,80 @@ public sealed class RichTemplateTests
     }
 
     [Fact]
+    public void PlainLineAppliesAcrossTextRunsAndLeavesMentionsAndOtherLinesIntact()
+    {
+        const string body = "<p><b>前</b></p><p>" + Mention
+            + " <span style='color:red'><strong>本日</strong></span><a href='https://example.com'>情報</a></p><i>後</i>";
+        var item = Make(body, "前\r\n@田中 本日情報\r\n後");
+        Assert.True(item.BeginRichEdit());
+        item.RichIndex = 1;
+        item.EditorText = "{date:MM/dd} {input:値}";
+        item.IsRichLinePlain = true;
+        item.RichIndex = 2;
+        Assert.True(item.IsRichLinePlain);
+        item.RichIndex = 3;
+        Assert.False(item.IsRichLinePlain);
+        var values = new ExpandValues { Inputs = new Dictionary<string, string> { ["値"] = "A<&>\r\nB" } };
+        var output = item.RenderRich(Now, values)!;
+        Assert.Equal("<p><b>前</b></p><p>" + Mention + " 12/18 A&lt;&amp;&gt;<br>B情報</p><i>後</i>",
+            Fragment(output.Payload));
+        Assert.Equal("前\r\n@田中 12/18 A<&>\r\nB情報\r\n後", output.Text);
+        Assert.Equal(item.Snapshot![Custom], output.Payload[Custom]);
+        item.RichIndex = 2;
+        item.IsRichLinePlain = false;
+        Assert.Equal(body.Replace("本日", "12/18 A&lt;&amp;&gt;<br>B"), Fragment(item.RenderRich(Now, values)!.Payload));
+        Assert.Null(item.PlainRichLines);
+    }
+
+    [Fact]
+    public void PlainLineSplitsSharedTagsAndSurvivesReload()
+    {
+        const string original = "<b><i>前<br>中<br>後</i></b>";
+        var item = Make(original, "前\r\n中\r\n後");
+        Assert.True(item.BeginRichEdit());
+        item.RichIndex = 1;
+        item.IsRichLinePlain = true;
+        string path = Path.GetTempFileName();
+        try
+        {
+            SettingsStore.Save(new AppSettings { Items = [item] }, path);
+            var loaded = SettingsStore.Load(path).Items.Single();
+            Assert.False(loaded.IsRichLinePlain);
+            loaded.RichIndex = 1;
+            Assert.True(loaded.IsRichLinePlain);
+            Assert.Equal("<b><i>前<br></i></b>中<b><i><br>後</i></b>",
+                Fragment(loaded.RenderRich(Now, new())!.Payload));
+            var copy = loaded.Clone();
+            copy.RichIndex = 1;
+            copy.IsRichLinePlain = false;
+            Assert.True(loaded.IsRichLinePlain);
+            Assert.Same(copy.Snapshot, copy.RenderRich(Now, new())!.Payload);
+            loaded.ResetRichEdit();
+            Assert.Null(loaded.PlainRichLines);
+            Assert.Equal(original, Fragment(loaded.Snapshot!));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void AppendedTextHasItsOwnPlainOptionWithinStyledParagraph()
+    {
+        var item = Make("<p style='color:red'>" + Mention + "<b>本文</b></p>", "@田中本文");
+        Assert.True(item.BeginRichEdit());
+        item.RichIndex = 1;
+        item.EditorText = "\r\n{seq}";
+        item.IsRichLinePlain = true;
+        item.RichIndex = 0;
+        Assert.False(item.IsRichLinePlain);
+        var output = item.RenderRich(Now, new())!;
+        string fragment = Fragment(output.Payload);
+        Assert.StartsWith("<p style='color:red'>" + Mention + "<b>本文</b><span", fragment);
+        Assert.Contains("color:initial", fragment);
+        Assert.EndsWith("<br>1</span></p>", fragment);
+        Assert.Equal("@田中本文\r\n1", output.Text);
+    }
+
+    [Fact]
     public void ExpandKeepsMetadataAndEscapesEditedTextOnce()
     {
         var item = Make(Mention + "&nbsp;<b>本日</b><br>内容", "@田中 本日\r\n内容");
