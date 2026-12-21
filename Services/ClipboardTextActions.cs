@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -11,6 +12,15 @@ namespace MyTaskTray.Services
     internal static class ClipboardTextActions
     {
         private const int MaxJsonLength = 1024 * 1024;
+
+        /// <summary>結合文字や複合絵文字、CRLF はそれぞれ 1 文字として数える。</summary>
+        public static int CountCharacters(string text)
+        {
+            var elements = StringInfo.GetTextElementEnumerator(text);
+            int count = 0;
+            while (elements.MoveNext()) count++;
+            return count;
+        }
 
         private static readonly JsonDocumentOptions JsonDocumentOptions = new()
         {
