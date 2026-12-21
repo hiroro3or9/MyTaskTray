@@ -65,4 +65,5 @@ internal sealed class WorkflowClipboard(uint sequence, Dictionary<string, byte[]
     }
 }
 
-internal sealed record PastePlan(WorkflowList List, WorkflowClipboard Clipboard, bool AutoTab, string? SetId = null, Action<int>? Sent = null);
+internal sealed record PastePlan(WorkflowList List, WorkflowClipboard Clipboard, bool AutoTab, string? SetId = null, Action<int>? Sent = null,
+    Models.ClipFormat Format = Models.ClipFormat.Plain, DateTimeOffset? Expires = null, bool IsSequence = false);

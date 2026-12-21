@@ -37,6 +37,22 @@ public sealed class SequentialProgressWindowTests
                         Source = new Uri("/MyTaskTray;component/Themes/Controls.xaml", UriKind.Relative),
                     });
                     CheckRichEditor();
+                    using (var sequence = new SequenceWindow(new() { Text = "{seq}", SequenceValue = 7, SequenceStep = -2 }))
+                    {
+                        Layout(sequence);
+                        Assert.Equal(1, sequence.Range.Count);
+                        sequence.EndNumber.Text = "8";
+                        Assert.False(sequence.Paste.IsEnabled);
+                        Assert.False(sequence.Copy.IsEnabled);
+                        sequence.EndNumber.Text = "";
+                        Assert.False(sequence.Copy.IsEnabled);
+                        sequence.EndNumber.Text = "2";
+                        Assert.True(sequence.Paste.IsEnabled);
+                        Assert.True(sequence.Copy.IsEnabled);
+                        Assert.Equal(3, sequence.Range.Count);
+                        Assert.Equal(3, sequence.Range.Last);
+                        sequence.Close();
+                    }
                     RepeatNotice notice = new();
                     Layout(notice);
                     Assert.False(notice.ShowActivated);

@@ -5,6 +5,7 @@ namespace MyTaskTray.Services;
 internal sealed record PaletteOutput(string Text, string Error = "", bool NeedsInput = false, DateTimeOffset? Expires = null)
 {
     internal Dictionary<string, byte[]>? Payload { get; init; }
+    internal Func<int, string>? ExpandSequence { get; init; }
     internal uint? CapturedSequence { get; init; }
     internal IReadOnlyDictionary<string,string>? FormAnswers { get; init; }
     internal Dictionary<string, string>? SaveAfterOutput { get; init; }
@@ -106,7 +107,12 @@ internal sealed class PaletteCatalog(AppSettings settings, ForegroundApp app, st
             }
             var expanded = buffer.ToString();
             var output = pending ? new PaletteOutput(expanded, NeedsInput: true) : Checked(expanded);
-            return output with { Expires = variables?.Expires };
+            return output with
+            {
+                Expires = variables?.Expires,
+                ExpandSequence = item.AskSequenceRange && item.UsesSequence
+                    ? number => ExpandRows(item, entry.Rows, now, values, number) : null
+            };
         }
         catch (FormatException) when (entry.Item?.UseForms == true)
         {
@@ -116,19 +122,19 @@ internal sealed class PaletteCatalog(AppSettings settings, ForegroundApp app, st
     }
 
     internal static string ExpandRows(ClipItem item, IReadOnlyList<IReadOnlyDictionary<string, string>>? rows,
-        DateTime now, ExpandValues values)
+        DateTime now, ExpandValues values, int? number = null)
     {
-        return string.Join('\n', ExpandedLines(item, rows, now, values));
+        return string.Join('\n', ExpandedLines(item, rows, now, values, number));
     }
 
     private static IEnumerable<string> ExpandedLines(ClipItem item, IReadOnlyList<IReadOnlyDictionary<string, string>>? rows,
-        DateTime now, ExpandValues values)
+        DateTime now, ExpandValues values, int? number = null)
     {
         if (rows is not { Count: > 0 })
-            yield return TemplateEngine.Expand(item.Text, now, item.SequenceValue, values);
+            yield return TemplateEngine.Expand(item.Text, now, number ?? item.SequenceValue, values);
         else
             foreach (var row in rows)
-                yield return TemplateEngine.Expand(item.Text, now, item.SequenceValue, values with { Matches = row });
+                yield return TemplateEngine.Expand(item.Text, now, number ?? item.SequenceValue, values with { Matches = row });
     }
 
     private static PaletteOutput Checked(string s) => string.IsNullOrEmpty(s) || s.Contains('\0')

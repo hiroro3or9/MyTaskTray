@@ -653,7 +653,11 @@
                                 </StackPanel>
                                 <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="11"
                                            Foreground="{DynamicResource Brush.Seq.Text}"
-                                           Text="コピーするたびに番号が増分だけ進み、設定ファイルに保存されます。" />
+                                           Text="出力した件数分だけ番号が進み、設定ファイルに保存されます。" />
+                                <CheckBox Margin="0,8,0,0" Foreground="{DynamicResource Brush.Seq.Text}"
+                                          Visibility="{Binding SelectedItem.IsRichTemplate, Converter={StaticResource NotBoolToVis}}"
+                                          IsChecked="{Binding SelectedItem.AskSequenceRange}"
+                                          Content="実行時に終了番号と出力方法を選ぶ（連続貼り付け／一括コピー）" />
                             </StackPanel>
                         </Border>
 

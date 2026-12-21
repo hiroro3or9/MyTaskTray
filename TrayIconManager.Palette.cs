@@ -128,6 +128,12 @@ public sealed partial class TrayIconManager
                 return;
             }
 
+            if (entry.Item != null && window.Result.ExpandSequence != null)
+            {
+                _actionSessions.Complete(id, run);
+                RunSequence(entry.Item, number, window.Result);
+                return;
+            }
             bool copy = window.CopyOnly;
             async Task<bool> Verify()
             {

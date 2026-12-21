@@ -447,6 +447,15 @@ namespace MyTaskTray
                 ToastWindow.ShowToast("コピーできません", RichTemplate.Error);
                 return;
             }
+            if (rich == null && item.AskSequenceRange && item.UsesSequence)
+            {
+                uint expected = ClipboardService.GetSequenceNumber();
+                InvokeAfterMenuClose(() => RunSequence(item, expected, new PaletteOutput("")
+                {
+                    ExpandSequence = number => PaletteCatalog.ExpandRows(item, rows, now, values, number)
+                }));
+                return;
+            }
             string value = rich?.Text ?? PaletteCatalog.ExpandRows(item, rows, now, values);
             bool copied = rich != null
                 ? ClipboardService.RestoreRegistered(rich.Payload, _menuHost.Handle)
@@ -499,12 +508,12 @@ namespace MyTaskTray
             AdvanceSequence(item);
         }
 
-        private void AdvanceSequence(ClipItem item)
+        private void AdvanceSequence(ClipItem item, int count = 1)
         {
             // 連番を使った場合はカウンターを進めて保存する
             if (item.UsesSequence)
             {
-                bool sequenceReset = item.AdvanceSequence();
+                bool sequenceReset = item.AdvanceSequence(count);
                 if (!TrySaveSettings()) ToastWindow.ShowToast("連番を保存できません", "再起動後に同じ番号が使われる可能性があります。");
 
                 // 設定画面は開いた時点の複製を持っているため、進んだ番号は自動では伝わらない。

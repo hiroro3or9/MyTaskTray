@@ -419,7 +419,15 @@ namespace MyTaskTray.Services
                         PostIfActive(() => ToastWindow.ShowToast("送出を保留しました", "元の入力先に戻るか、トレイで貼り付け先を変更してください。"));
                         return new IntPtr(1);
                     }
-                    if (!_plan.Clipboard.Write(value, _source.Handle))
+                    if (_plan.Expires <= DateTimeOffset.Now)
+                    {
+                        Abort("一時メモリの期限が切れました。");
+                        return new IntPtr(1);
+                    }
+                    bool written = _plan.Format == ClipFormat.Plain
+                        ? _plan.Clipboard.Write(value, _source.Handle)
+                        : _plan.Clipboard.WriteFormats(WorkflowClipboard.Payload(value, _plan.Format), _source.Handle);
+                    if (!written)
                     {
                         Abort("別のコピーまたは書き込み失敗を検出しました。");
                         return new IntPtr(1);
