@@ -766,6 +766,17 @@ namespace MyTaskTray
 
             Func<string> clipboard = CreateClipboardReader();
 
+            string text = clipboard();
+            if (text.Length > 0)
+            {
+                int count = ClipboardTextActions.CountCharacters(text);
+                menu.Items.Add(new ToolStripLabel($"クリップボード　{count:N0} 文字")
+                {
+                    ToolTipText = "空白・改行を含みます。絵文字や結合文字はひとまとまりで 1 文字です",
+                });
+                menu.Items.Add(new ToolStripSeparator());
+            }
+
             AddActiveSessionItems(menu.Items);
 
             if (_settings.ShowPalette)
