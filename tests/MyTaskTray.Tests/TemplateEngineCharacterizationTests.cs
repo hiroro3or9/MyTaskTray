@@ -19,6 +19,31 @@ public sealed class TemplateEngineCharacterizationTests
         Assert.Equal("{date}|20260827|007|{unknown}", result);
     }
 
+    [Theory]
+    [InlineData("完了 {unicode:U+2713}", "完了 ✓")]
+    [InlineData("{unicode:1F469 200D 1F4BB}", "👩‍💻")]
+    [InlineData("{unicode:u+020bb7}", "𠮷")]
+    [InlineData("{{unicode:2713}}", "{unicode:2713}")]
+    [InlineData("{unicode:{clip}}", "😀")]
+    public void UnicodePlaceholder(string template, string expected)
+    {
+        Assert.Equal(expected, TemplateEngine.Expand(template, FixedNow, 1,
+            new ExpandValues { Clipboard = () => "U+1F600" }));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("U+0000")]
+    [InlineData("2713 U+D800")]
+    [InlineData("U+110000")]
+    [InlineData("U+XYZ1")]
+    [InlineData("123")]
+    public void InvalidUnicodeLeavesWholePlaceholderIntact(string codes)
+    {
+        string template = "{unicode:" + codes + "}";
+        Assert.Equal(template, TemplateEngine.Expand(template, FixedNow, 1, new ExpandValues()));
+    }
+
     [Fact]
     public void ExpandReadsClipboardLazilyAndOnlyOncePerExpansion()
     {

@@ -245,6 +245,8 @@ namespace MyTaskTray.Services
             new("{seq}", "連番・その他", "連番。コピーするたびに増える"),
             new("{seq:0000}", "連番・その他", "桁を揃えた連番"),
             new("{seq+1}", "連番・その他", "次の番号 + 1（範囲を書くときなど）"),
+            new("{unicode:U+2713}", "連番・その他", "Unicode コードポイントを文字に変換（✓）。複数の場合は空白で区切る"),
+            new("{unicode:{clip}}", "連番・その他", "コピーした Unicode コードポイントを文字に変換（U+1F600 → 😀）"),
             new("{guid}", "連番・その他", "GUID（小文字・ハイフンあり）"),
             new("{guid:N}", "連番・その他", "GUID（ハイフンなし / B 波かっこ / U 大文字）"),
             new("{random}", "連番・その他", "1〜100 の乱数"),
@@ -909,6 +911,11 @@ namespace MyTaskTray.Services
 
                         return FormatClipboard(context.Clipboard, format, original);
 
+                    case "unicode":
+                        RejectBase(name, hasBase);
+                        RejectOffset(name, hasOffset);
+                        return FormatUnicode(Expand(format, context, depth + 1, false), original);
+
                     case "guid":
                         RejectBase(name, hasBase);
                         RejectOffset(name, hasOffset);
@@ -1554,6 +1561,24 @@ namespace MyTaskTray.Services
             => string.IsNullOrEmpty(format)
                 ? value.ToString(CultureInfo.InvariantCulture)
                 : value.ToString(format, CultureInfo.CurrentCulture);
+
+        private static string FormatUnicode(string value, string original)
+        {
+            StringBuilder result = new();
+            foreach (var part in value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var hex = part.AsSpan();
+                if (hex.StartsWith("U+", StringComparison.OrdinalIgnoreCase)) hex = hex[2..];
+                // NUL は Windows のクリップボードで文字列の終端になる。
+                if (hex.Length is < 4 or > 6 ||
+                    !int.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int code) ||
+                    code == 0 || !Rune.IsValid(code))
+                    return original;
+
+                result.Append(char.ConvertFromUtf32(code));
+            }
+            return result.Length == 0 ? original : result.ToString();
+        }
 
         private static string FormatGuid(string format)
         {
