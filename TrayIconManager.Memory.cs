@@ -25,6 +25,12 @@ public sealed partial class TrayIconManager
             var output = catalog.Preview(entry);
             if (output.NeedsInput) output = PaletteInputs.Ask(null, entry, catalog, now);
             if (output == null || _disposed || !_settings.Items.Contains(item)) return;
+            if (output.CanExecute && output.ExpandSequence != null)
+            {
+                _actionSessions.Complete(TrayActionIds.Memory, run);
+                RunSequence(item, sequence, output);
+                return;
+            }
             if (!output.CanExecute || output.Expired ||
                 !new WorkflowClipboard(sequence, null).WriteFormats(output.Payload ?? WorkflowClipboard.Payload(output.Text, item.Format), _menuHost.Handle))
             {

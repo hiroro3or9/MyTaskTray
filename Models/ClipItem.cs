@@ -35,6 +35,7 @@ namespace MyTaskTray.Models
         private bool _isSeparator;
         private int _sequenceValue = InitialSequenceValue;
         private int _sequenceStep = 1;
+        private bool _askSequenceRange;
         private ClipboardMatchKind _clipboardCondition;
         private string _clipboardPattern = string.Empty;
         private string _appProcess = string.Empty;
@@ -244,6 +245,12 @@ namespace MyTaskTray.Models
                 nameof(UsesEachLine));
         }
 
+        public bool AskSequenceRange
+        {
+            get => _askSequenceRange;
+            set => Set(ref _askSequenceRange, value, nameof(AskSequenceRange));
+        }
+
         /// <summary><c>{seq}</c> が次に出力する番号。コピーするたびに <see cref="SequenceStep"/> 分進む。</summary>
         public int SequenceValue
         {
@@ -337,14 +344,14 @@ namespace MyTaskTray.Models
         }
 
         /// <summary>
-        /// 連番を 1 回分進める。int の範囲を超える場合は負数などへ周回させず、
+        /// 連番を出力件数分進める。int の範囲を超える場合は負数などへ周回させず、
         /// 設定画面の「1 に戻す」と同じ初期値へ戻す。
         /// </summary>
         /// <returns>上限または下限を超えるため 1 に戻した場合は true。</returns>
-        public bool AdvanceSequence()
+        public bool AdvanceSequence(int count = 1)
         {
             int step = SequenceStep == 0 ? 1 : SequenceStep;
-            long next = (long)SequenceValue + step;
+            long next = SequenceValue + (long)step * count;
 
             if (next is < int.MinValue or > int.MaxValue)
             {
@@ -517,6 +524,7 @@ namespace MyTaskTray.Models
             IsSeparator = IsSeparator,
             SequenceValue = SequenceValue,
             SequenceStep = SequenceStep,
+            AskSequenceRange = AskSequenceRange,
             ClipboardCondition = ClipboardCondition,
             ClipboardPattern = ClipboardPattern,
             ApplyToEachLine = ApplyToEachLine,
