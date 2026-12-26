@@ -88,6 +88,50 @@ public sealed class SettingsViewModelDirtyTrackingTests
         });
     }
 
+    /// <summary>折りたたんだままでも分かる要約が、設定を変えるたびに追従する。</summary>
+    [Fact]
+    public void SummariesDescribeTheSelectedItemAndFollowEdits()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = CreateViewModel();
+            ClipItem item = viewModel.SelectedItem!;
+            Assert.Equal("いつでも表示", viewModel.ConditionSummary);
+            Assert.Equal("使わない", viewModel.ExpansionSummary);
+            Assert.Equal("使わない", viewModel.VariablesSummary);
+
+            HashSet<string?> changed = [];
+            viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+            item.ClipboardCondition = ClipboardMatchKind.Url;
+            item.ApplyToEachLine = true;
+            item.AppProcess = "chrome.exe, msedge";
+            item.AppTitlePattern = "/issues/";
+            Assert.Equal(
+                "Web URL のとき、各行に適用、chrome / msedge のみ、タイトルで絞り込み",
+                viewModel.ConditionSummary);
+            Assert.Contains(nameof(SettingsViewModel.ConditionSummary), changed);
+
+            item.AppTitlePattern = "(";
+            Assert.Contains("誤り", viewModel.ConditionSummary);
+
+            item.ExpansionTrigger = ";sig";
+            Assert.True(item.HasExpansionTrigger);
+            Assert.Equal(";sig", viewModel.ExpansionSummary);
+
+            item.UseVariables = true;
+            item.UseForms = true;
+            Assert.Equal("変数を展開、穴埋め式", viewModel.VariablesSummary);
+
+            // 項目を移ると、その項目の要約に切り替わる
+            viewModel.Items.Add(new ClipItem { Id = "item-2", Name = "別の項目" });
+            changed.Clear();
+            viewModel.SelectedItem = viewModel.Items[1];
+            Assert.Equal("いつでも表示", viewModel.ConditionSummary);
+            Assert.Contains(nameof(SettingsViewModel.VariablesSummary), changed);
+        });
+    }
+
     private static SettingsViewModel CreateViewModelWithCategory()
         => new(new AppSettings
         {

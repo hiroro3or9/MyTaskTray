@@ -21,11 +21,19 @@ namespace MyTaskTray
         // 一覧の操作
         // ==================================================================
 
+        private ClipItem? _editingItem;
+
         private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             _vm.RefreshCategories();
-            SmartActionExpander.IsExpanded = _vm.SelectedItem?.HasSmartCondition == true;
-            AppContextExpander.IsExpanded = _vm.SelectedItem?.HasAppCondition == true;
+
+            // 別の項目を選んだら、名前と本文が見える位置から始める。
+            // 条件やカテゴリを変えて一覧が組み直されたときも呼ばれるため、同じ項目なら動かさない
+            if (!ReferenceEquals(_editingItem, _vm.SelectedItem))
+            {
+                _editingItem = _vm.SelectedItem;
+                EditorScroller.ScrollToTop();
+            }
         }
 
         private void OnAddItem(object sender, RoutedEventArgs e)

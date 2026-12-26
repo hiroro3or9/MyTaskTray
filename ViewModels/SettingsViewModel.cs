@@ -735,6 +735,7 @@ namespace MyTaskTray.ViewModels
                 OnPropertyChanged(nameof(ClipboardConditionStatus));
                 OnPropertyChanged(nameof(AppConditionStatus));
                 OnPropertyChanged(nameof(ClipFormatStatus));
+                RefreshSummaries();
 
                 if (!_suppressOutlineRebuild)
                 {

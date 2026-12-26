@@ -87,6 +87,17 @@ namespace MyTaskTray
             Close();
         }
 
+        /// <summary>開いたばかりの折りたたみの中の欄へ移り、すぐ下の説明まで見える位置に出す。</summary>
+        private void FocusEditorField(TextBox box)
+            => Dispatcher.BeginInvoke(
+                new Action(() =>
+                {
+                    box.Focus();
+                    box.SelectAll();
+                    box.BringIntoView(new Rect(0, 0, box.ActualWidth, box.ActualHeight + 60));
+                }),
+                DispatcherPriority.Input);
+
         private bool TrySave()
         {
             // 理由は欄の下に出ているため、ダイアログは重ねずに直す欄へ移る
@@ -125,7 +136,7 @@ namespace MyTaskTray
                 MessageBox.Show(expansionError, "自動展開の設定を保存できません", MessageBoxButton.OK, MessageBoxImage.Warning);
                 ShowItem(expansionItem);
                 TextExpansionExpander.IsExpanded = true;
-                Dispatcher.BeginInvoke(new Action(() => ExpansionTriggerBox.Focus()), DispatcherPriority.Input);
+                FocusEditorField(ExpansionTriggerBox);
                 return false;
             }
 
@@ -137,23 +148,17 @@ namespace MyTaskTray
                     && !AppContextMatcher.TryValidateTitlePattern(invalidItem.AppTitlePattern, out _);
 
                 MessageBox.Show(
-                    (appProblem ? "表示するアプリの条件を保存できません。\n" : "スマートアクションの表示条件を保存できません。\n")
+                    (appProblem
+                            ? "「表示する条件」の前面のアプリを保存できません。\n"
+                            : "「表示する条件」のクリップボードの内容を保存できません。\n")
                         + conditionError,
                     "MyTaskTray",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
 
                 ShowItem(invalidItem);
-                SmartActionExpander.IsExpanded = !appProblem;
-                AppContextExpander.IsExpanded = appProblem;
-                Dispatcher.BeginInvoke(
-                    new Action(() =>
-                    {
-                        TextBox target = appProblem ? AppTitleBox : ClipboardPatternBox;
-                        target.Focus();
-                        target.SelectAll();
-                    }),
-                    DispatcherPriority.Input);
+                ConditionExpander.IsExpanded = true;
+                FocusEditorField(appProblem ? AppTitleBox : ClipboardPatternBox);
                 return false;
             }
 
