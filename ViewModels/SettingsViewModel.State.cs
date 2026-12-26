@@ -36,6 +36,7 @@ namespace MyTaskTray.ViewModels
                 SequentialCaptureTrigger = SequentialCaptureTrigger,
                 MenuHotKey = normalizedMenuHotKey,
                 SwapCopyHotKey = normalizedSwapCopyHotKey,
+                SequentialHotKey = SequentialHotKey.Trim(),
                 SplitHotKey = SplitHotKey.Trim(),
                 JoinHotKey = JoinHotKey.Trim(),
                 RestoreSplitClipboard = RestoreSplitClipboard,

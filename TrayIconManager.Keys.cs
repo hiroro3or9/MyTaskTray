@@ -9,6 +9,7 @@ internal static class WorkflowKeys
     [
         (GlobalHotKeyIds.Menu, "トレイメニューを開く", s.MenuHotKey),
         (GlobalHotKeyIds.SwapCopy, "Swap コピー", s.SwapCopyHotKey),
+        (0x4D5F, "連続コピー＆ペースト", s.SequentialHotKey),
         (0x4D56, "分割して貼り付け", s.SplitHotKey),
         (0x4D57, "まとめる", s.JoinHotKey),
         (0x4D5E, "繰り返しコピーの設定を開く", s.RepeatHotKey),
@@ -93,6 +94,7 @@ public sealed partial class TrayIconManager
                 {
                     GlobalHotKeyIds.Menu => ShowMenuFromHotKey,
                     GlobalHotKeyIds.SwapCopy => RunSwapCopy,
+                    0x4D5F => StartSequentialFromHotKey,
                     0x4D56 => () => OpenList(false),
                     0x4D57 => () => OpenList(true),
                     0x4D5E => ShowRepeatSettings,
