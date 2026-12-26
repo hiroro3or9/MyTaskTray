@@ -16,13 +16,20 @@
             <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.3" Color="Black" />
         </Border.Effect>
         <StackPanel Orientation="Horizontal">
-            <Border Width="3" CornerRadius="2" Margin="0,1,11,1"
+            <Border x:Name="Mark" Width="3" CornerRadius="2" Margin="0,1,11,1"
                     Background="{DynamicResource Brush.Accent}" />
             <StackPanel>
                 <TextBlock x:Name="TitleText" FontWeight="SemiBold" />
                 <TextBlock x:Name="BodyText" Margin="0,3,0,0" MaxWidth="320"
                            TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource Brush.Text.Secondary}" />
+                <!-- 失敗したときだけ出す。押しても、使っているアプリからフォーカスは奪わない -->
+                <StackPanel x:Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right"
+                            Margin="0,10,0,0" Visibility="Collapsed">
+                    <Button Content="閉じる" Style="{StaticResource SubtleButton}" Click="OnDismiss" />
+                    <Button x:Name="RetryButton" Content="再試行" Margin="6,0,0,0" MinHeight="26" Padding="12,3"
+                            Style="{StaticResource AccentButton}" Click="OnRetry" />
+                </StackPanel>
             </StackPanel>
         </StackPanel>
     </Border>

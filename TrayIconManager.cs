@@ -1687,13 +1687,12 @@ namespace MyTaskTray
 
             if (_settings.IsFallback)
             {
-                System.Windows.MessageBox.Show(
-                    "設定ファイルを読み込めませんでした。他のソフトが使用している可能性があります。\n"
-                    + "しばらく待ってから、もう一度お試しください。\n\n"
-                    + SettingsStore.FilePath,
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                ToastWindow.ShowFailure(
+                    "設定ファイルを読み込めませんでした",
+                    "他のソフトが使用している可能性があります。しばらく待ってから、もう一度お試しください。\n"
+                        + SettingsStore.FilePath,
+                    ShowSettingsWindow,
+                    stay: true);
                 return;
             }
 

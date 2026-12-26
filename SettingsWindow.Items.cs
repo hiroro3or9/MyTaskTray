@@ -33,7 +33,21 @@ namespace MyTaskTray
             {
                 _editingItem = _vm.SelectedItem;
                 EditorScroller.ScrollToTop();
+                ClearItemMessages();
             }
+        }
+
+        /// <summary>前に選んでいた項目についての誤りと知らせを消す。</summary>
+        private void ClearItemMessages()
+        {
+            ContentError.Clear();
+            TriggerError.Clear();
+            FieldError.Unmark(ClipboardConditionBox);
+            FieldError.Unmark(ClipboardPatternBox);
+            FieldError.Unmark(AppTitleBox);
+            PreviewNotice.Clear();
+            SnapshotNotice.Clear();
+            FieldsNotice.Clear();
         }
 
         private void OnOpenAddPopup(object sender, RoutedEventArgs e) => OpenMenu(AddPopup, AddItemEntry);
@@ -135,11 +149,11 @@ namespace MyTaskTray
             if (!target.IsSeparator
                 && (!string.IsNullOrWhiteSpace(target.Text) || !string.IsNullOrWhiteSpace(target.Name)))
             {
-                MessageBoxResult answer = MessageBox.Show(
+                MessageBoxResult answer = ConfirmWindow.Ask(this,
                     $"「{target.DisplayLabel}」を削除しますか？",
                     "MyTaskTray",
                     MessageBoxButton.OKCancel,
-                    MessageBoxImage.Question);
+                    MessageBoxResult.OK);
 
                 if (answer != MessageBoxResult.OK)
                 {

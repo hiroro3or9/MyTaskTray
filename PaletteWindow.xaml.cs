@@ -87,6 +87,7 @@ public partial class PaletteWindow : Window
     private void UpdatePreview()
     {
         var entry = Selected;
+        Notice.Clear();
         Result = entry == null ? PaletteOutput.Invalid("一致する項目がありません。") : _preview(entry);
         Heading.Text = Result.NeedsInput ? "確定後に入力・選択" : entry?.Launch == true ? "操作内容" : "プレビュー";
         Preview.Text = Result.CanExecute ? Result.Text : Result.Error;
@@ -151,16 +152,17 @@ public partial class PaletteWindow : Window
         if (Result.Expired)
         {
             UpdatePreview();
-            MessageBox.Show(this, "一時メモリの期限が切れました。再入力してください。");
+            Notice.ShowError("一時メモリの期限が切れました。再入力してください。");
             return;
         }
         if (Result.NeedsInput)
         {
+            Notice.Clear();
             PaletteOutput? completed;
             try { completed = Ask?.Invoke(this, Selected); }
             catch (Exception)
             {
-                MessageBox.Show(this, "入力画面を開けません。テンプレートの定義を確認してください。");
+                Notice.ShowError("入力画面を開けません。テンプレートの定義を確認してください。");
                 return;
             }
             if (completed != null)

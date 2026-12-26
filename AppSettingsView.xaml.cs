@@ -53,7 +53,19 @@ namespace MyTaskTray
             }
         }
 
-        internal void FocusSprintAnchor() => FocusAndSelect(AppSettingsPage.Values, () => SprintAnchorBox);
+        /// <summary>スプリントの欄のうち、直すほうを赤くして移る。理由は欄の下の説明に出ている。</summary>
+        internal void FocusSprintError(string message)
+        {
+            TextBox box = ViewModel.IsSprintLengthInvalid ? SprintLengthBox : SprintAnchorBox;
+            FieldError.Unmark(SprintAnchorBox);
+            FieldError.Unmark(SprintLengthBox);
+            FocusAndSelect(AppSettingsPage.Values, () =>
+            {
+                // 開いたばかりのページでは、欄に値が入ってから赤くする。先に付けると、その書き換えで消えてしまう
+                FieldError.Mark(box, message);
+                return box;
+            });
+        }
 
         internal void ShowRepeatSettings()
         {
@@ -92,7 +104,9 @@ namespace MyTaskTray
             Scroller.ScrollToTop();
         }
 
-        private void OnOpenFolder(object sender, RoutedEventArgs e)
+        private void OnOpenFolder(object sender, RoutedEventArgs e) => OpenFolder();
+
+        private static void OpenFolder()
         {
             try
             {
@@ -105,11 +119,7 @@ namespace MyTaskTray
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    "設定フォルダーを開けませんでした。\n" + ex.Message,
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                ToastWindow.ShowFailure("設定フォルダーを開けませんでした", ex.Message, OpenFolder);
             }
         }
 
@@ -235,15 +245,20 @@ namespace MyTaskTray
 
         private void ClearPaletteHistory(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show(Host, "使用回数と最終使用日時を今すぐ消去しますか？ お気に入りは残ります。",
-                "利用履歴", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes
-                && !PaletteHistory.Local.Clear()) MessageBox.Show(Host, "利用履歴を消去できませんでした。");
+            if (ConfirmWindow.Ask(Host, "使用回数と最終使用日時を今すぐ消去しますか？ お気に入りは残ります。",
+                "利用履歴", MessageBoxButton.YesNo, MessageBoxResult.No) == MessageBoxResult.Yes) Clear();
+
+            static void Clear()
+            {
+                if (PaletteHistory.Local.Clear()) ToastWindow.ShowToast("利用履歴を消去しました", "お気に入りは残っています。");
+                else ToastWindow.ShowFailure("利用履歴を消去できませんでした", "", Clear);
+            }
         }
 
         private void ClearRepeat(object sender, RoutedEventArgs e)
         {
             ResetRepeat?.Invoke();
-            MessageBox.Show(Host, "繰り返しコピーの記録と通知を消去しました。");
+            ToastWindow.ShowToast("記録を消去しました", "繰り返しコピーの記録と通知を消しました。");
         }
     }
 }

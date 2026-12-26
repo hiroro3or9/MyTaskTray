@@ -457,16 +457,24 @@ namespace MyTaskTray
                 return;
             }
             string value = rich?.Text ?? PaletteCatalog.ExpandRows(item, rows, now, values);
+            WriteItem(item, value, rich, rows.Count);
+        }
+
+        /// <summary>
+        /// 展開し終えた内容をクリップボードへ書き、成功したら通知と記録（連番・使用回数）を行う。
+        /// 失敗したときは、同じ内容で「再試行」できる。
+        /// </summary>
+        private void WriteItem(ClipItem item, string value, RichOutput? rich, int rowCount)
+        {
             bool copied = rich != null
                 ? ClipboardService.RestoreRegistered(rich.Payload, _menuHost.Handle)
                 : ClipboardService.TryCopy(value, item.Format);
             if (!copied)
             {
-                System.Windows.MessageBox.Show(
-                    "クリップボードにコピーできませんでした。他のアプリがクリップボードを使用している可能性があります。",
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                ToastWindow.ShowFailure(
+                    "コピーできませんでした",
+                    "他のアプリがクリップボードを使用している可能性があります。",
+                    () => RetryWriteItem(item, value, rich, rowCount));
                 return;
             }
 
@@ -490,9 +498,9 @@ namespace MyTaskTray
 
                     // 条件に合わない行は飛ばすため、行数と件数は一致しない。
                     // 何件ぶんが入ったのかを言わないと、取りこぼしに気付けない
-                    if (rows.Count > 1)
+                    if (rowCount > 1)
                     {
-                        label += $"（{rows.Count} 件）";
+                        label += $"（{rowCount} 件）";
                     }
 
                     ToastWindow.ShowToast(label, TemplateEngine.ToSingleLine(value, 120));
@@ -500,6 +508,21 @@ namespace MyTaskTray
             }
 
             CommitItem(item);
+        }
+
+        private void RetryWriteItem(ClipItem item, string value, RichOutput? rich, int rowCount)
+        {
+            if (_disposed) return;
+
+            // 通知が出ているあいだに別の作業が始まったり設定が保存されたりすると、
+            // 古い内容の混入や、連番の進め忘れになる。その場合は選び直してもらう
+            if (_swapCopyRunning || _actionSessions.HasActiveSession || !_settings.Items.Contains(item))
+            {
+                ToastWindow.ShowToast("再試行できませんでした", "もう一度メニューから項目を選んでください。");
+                return;
+            }
+
+            WriteItem(item, value, rich, rowCount);
         }
 
         private void CommitItem(ClipItem item)

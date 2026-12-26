@@ -1,6 +1,7 @@
 <UserControl x:Class="MyTaskTray.AppSettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:MyTaskTray">
     <!--
         アプリ全体の設定。左でページを選び、右で編集する。DataContext は SettingsViewModel。
         キー・表示・復元のように同じ判断を並べて決める設定は 1 ページにまとめ、
@@ -265,12 +266,26 @@
                                      Text="{Binding SprintAnchorText, UpdateSourceTrigger=PropertyChanged}"
                                      ToolTip="yyyy-MM-dd 形式（例 2026-04-06）。空にするとスプリントの差し込みを使いません" />
                             <TextBlock Text="長さ" VerticalAlignment="Center" Margin="18,0,8,0" />
-                            <TextBox Width="60" TextAlignment="Right" AutomationProperties.Name="スプリントの長さ（日）"
+                            <TextBox x:Name="SprintLengthBox" Width="60" TextAlignment="Right"
+                                     AutomationProperties.Name="スプリントの長さ（日）"
                                      Text="{Binding SprintLengthText, UpdateSourceTrigger=PropertyChanged}"
                                      ToolTip="スプリント 1 つの日数（2 週間なら 14）" />
                             <TextBlock Text="日" VerticalAlignment="Center" Margin="6,0,0,0" />
                         </StackPanel>
-                        <TextBlock Margin="0,10,0,0" Style="{StaticResource Hint}" Text="{Binding SprintStatus}" />
+                        <TextBlock x:Name="SprintStatusText" Margin="0,10,0,0" Text="{Binding SprintStatus}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding (local:FieldError.IsInvalid), ElementName=SprintAnchorBox}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding (local:FieldError.IsInvalid), ElementName=SprintLengthBox}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
                 </Grid>
             </ScrollViewer>

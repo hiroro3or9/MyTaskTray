@@ -1,5 +1,5 @@
 <Window x:Class="MyTaskTray.WorkSetRunWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="790" Height="510" MinWidth="580" MinHeight="390"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:MyTaskTray" Width="790" Height="510" MinWidth="580" MinHeight="390"
         WindowStartupLocation="CenterScreen" FontFamily="Yu Gothic UI" FontSize="13"
         Background="{DynamicResource Brush.Window.Bg}" Foreground="{DynamicResource Brush.Text}">
     <DockPanel Margin="18">
@@ -8,6 +8,7 @@
             <Button Content="結果を確認" Name="Build" Click="Check" Margin="8,0"/>
             <Button Content="実行" Name="Run" Click="Accept" IsEnabled="False" Style="{StaticResource AccentButton}"/>
         </WrapPanel>
+        <local:NoticeBar x:Name="Notice" DockPanel.Dock="Bottom" Margin="0,12,0,0"/>
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">

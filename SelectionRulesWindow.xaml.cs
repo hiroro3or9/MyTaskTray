@@ -28,6 +28,7 @@ public partial class SelectionRulesWindow : Window
 
     private void Select(object sender, SelectionChangedEventArgs e)
     {
+        foreach (var message in new[] { NameError, SearchError, ReplacementError }) message.Clear();
         if (Rows.SelectedIndex < 0) return;
         var rule = Rules[Rows.SelectedIndex];
         _loading = true;
@@ -44,6 +45,8 @@ public partial class SelectionRulesWindow : Window
     {
         int i = Rows.SelectedIndex;
         if (_loading || i < 0) return;
+        // 検索語が正しいかどうかは、正規表現として読むかどうかでも変わる
+        if (sender == UseRegex) SearchError.Clear();
         Rules[i] = new(Rules[i].Id, RuleName.Text, EnabledRule.IsChecked == true,
             Search.Text, Replacement.Text, UseRegex.IsChecked == true);
         ((ListBoxItem)Rows.Items[i]).Content = Label(Rules[i]);
@@ -81,7 +84,10 @@ public partial class SelectionRulesWindow : Window
         {
             if (SelectionTransforms.Validate(rule) is not string error) continue;
             Rows.SelectedIndex = Rules.IndexOf(rule);
-            MessageBox.Show(this, error, Title);
+            Rows.ScrollIntoView(Rows.SelectedItem);
+            var message = string.IsNullOrWhiteSpace(rule.Name) ? NameError
+                : rule.Search.Length <= 1024 && rule.Replacement.Length > 1024 ? ReplacementError : SearchError;
+            message.ShowAndFocus(error);
             return;
         }
         DialogResult = true;

@@ -19,7 +19,7 @@ public sealed partial class TrayIconManager
         {
             bool Active() => !_disposed && settings == _settings && _actionSessions.IsCurrent(id, dialog)
                 && !result.Expired;
-            if (!Active()) { MessageBox.Show(dialog, "設定変更または期限切れのため再実行してください。"); return false; }
+            if (!Active()) { dialog.Notice.ShowError("設定変更または期限切れのため再実行してください。"); return false; }
             var final = result.Final;
             var value = result.Values.Items[0].Value;
             void Sent(int index)
@@ -30,8 +30,8 @@ public sealed partial class TrayIconManager
             if (final.Kind == WorkStepKind.Memory)
             {
                 string name = final.Argument.Trim();
-                if (TemporaryMemory.Current.Snapshot().ContainsKey(name) && MessageBox.Show(dialog, $"「{name}」を上書きしますか？",
-                    set.Name, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+                if (TemporaryMemory.Current.Snapshot().ContainsKey(name) && ConfirmWindow.Ask(dialog, $"「{name}」を上書きしますか？",
+                    set.Name, MessageBoxButton.YesNo, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
                 if (!Active()) return false;
                 TemporaryMemory.Current.Put(name, value, MemoryDuration.Session);
             }
@@ -39,7 +39,7 @@ public sealed partial class TrayIconManager
             {
                 if (!WorkflowClipboard.Matches(expected, ClipboardService.GetSequenceNumber()))
                 {
-                    MessageBox.Show(dialog, "別のコピーを検出しました。出力を中止します。");
+                    dialog.Notice.ShowError("別のコピーを検出したため、出力を中止しました。");
                     return false;
                 }
                 if (final.Kind == WorkStepKind.Paste)
@@ -49,8 +49,8 @@ public sealed partial class TrayIconManager
                     {
                         var error = ClipboardService.CaptureFormats(out var formats, out bool incomplete, allowEmpty:true);
                         if (error == null && !incomplete) original = formats;
-                        else if (MessageBox.Show(dialog, (error ?? "復元できない形式があります。") + " 復元なしで続けますか？",
-                            set.Name, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+                        else if (ConfirmWindow.Ask(dialog, (error ?? "復元できない形式があります。") + " 復元なしで続けますか？",
+                            set.Name, MessageBoxButton.YesNo, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
                     }
                     if (!Active() || !_actionSessions.Complete(id, dialog)) return false;
                     if (StartSequentialCopyPaste(new(result.Values, new(expected, original), false, set.Id, Sent))) return true;
@@ -59,7 +59,7 @@ public sealed partial class TrayIconManager
                 }
                 if (!new WorkflowClipboard(expected, null).Write(value, _menuHost.Handle))
                 {
-                    MessageBox.Show(dialog, "コピーできませんでした。");
+                    dialog.Notice.ShowError("コピーできませんでした。「結果を確認」からやり直してください。");
                     return false;
                 }
             }

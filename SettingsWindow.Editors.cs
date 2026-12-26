@@ -24,10 +24,11 @@ namespace MyTaskTray
         private void OnRichEdit(object sender, RoutedEventArgs e)
         {
             if (_vm.SelectedItem is not { } item) return;
+            SnapshotNotice.Clear();
             if (!item.BeginRichEdit())
             {
-                MessageBox.Show(this, "この形式では書式を保った編集ができません。対応する HTML とテキストが必要です。\n"
-                    + "元のアプリで編集し、クリップボードから差し替えてください。", "書式を保って編集");
+                SnapshotNotice.ShowError("この形式では書式を保った編集ができません。対応する HTML とテキストが必要です。\n"
+                    + "元のアプリで編集し、クリップボードから差し替えてください。");
                 return;
             }
             TextBox_Content.Focus();
@@ -37,8 +38,8 @@ namespace MyTaskTray
         private void OnResetRichEdit(object sender, RoutedEventArgs e)
         {
             if (_vm.SelectedItem is { IsRichTemplate: true } item &&
-                MessageBox.Show(this, "差し込み・本文・行ごとの書式変更を取り消し、登録時の内容に戻しますか？",
-                    "元に戻す", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+                ConfirmWindow.Ask(this, "差し込み・本文・行ごとの書式変更を取り消し、登録時の内容に戻しますか？",
+                    "元に戻す", MessageBoxButton.YesNo, MessageBoxResult.No)
                 == MessageBoxResult.Yes)
                 item.ResetRichEdit();
         }
@@ -46,10 +47,10 @@ namespace MyTaskTray
         private void OnEditSnapshotText(object sender, RoutedEventArgs e)
         {
             if (_vm.SelectedItem is not { Snapshot: { } snapshot, CanEditSnapshotText: true } item) return;
-            if (snapshot.Count > 1 && MessageBox.Show(this,
+            if (snapshot.Count > 1 && ConfirmWindow.Ask(this,
                 "通常のテキスト項目に変換します。保存するとメンションや書式など、文字以外の情報が失われます。\n"
                 + "残したい場合は、書式を保って編集するか、コピーし直して差し替えてください。\n\n変換して本文を編集しますか？",
-                "本文を編集", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                "本文を編集", MessageBoxButton.YesNo, MessageBoxResult.No)
                 != MessageBoxResult.Yes) return;
 
             if (item.ConvertSnapshotToTemplate() && _vm.SelectedItem == item)
@@ -63,30 +64,27 @@ namespace MyTaskTray
         private void OnCopySnapshot(object sender, RoutedEventArgs e)
         {
             if (_vm.SelectedItem?.Snapshot is not { } snapshot) return;
-            if (ClipboardService.RestoreRegistered(snapshot, new System.Windows.Interop.WindowInteropHelper(this).Handle))
-                ToastWindow.ShowToast("保存内容をコピーしました", "貼り付け先で編集して、もう一度コピーしてください。");
-            else
-                MessageBox.Show(this, "保存内容をコピーできませんでした。", "そのまま登録",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            CopyOrOfferRetry(() => ClipboardService.RestoreRegistered(snapshot, Handle),
+                "保存内容をコピーしました", "貼り付け先で編集して、もう一度コピーしてください。");
         }
 
         private void OnReplaceSnapshot(object sender, RoutedEventArgs e)
         {
             if (_vm.SelectedItem is not { IsSnapshot: true } item) return;
+            SnapshotNotice.Clear();
             string? error = ClipboardService.CaptureFormats(out var replacement, out bool incomplete);
             if (error != null)
             {
-                MessageBox.Show(this, error, "差し替えできません", MessageBoxButton.OK, MessageBoxImage.Warning);
+                SnapshotNotice.ShowError("差し替えできませんでした。" + error);
                 return;
             }
 
             string warning = incomplete ? "\n一部の形式は保存対象外です。" : string.Empty;
-            if (MessageBox.Show(this,
+            if (ConfirmWindow.Ask(this,
                 $"「{item.DisplayLabel}」の内容を差し替えますか？\n\n{ClipboardService.SnapshotPreview(replacement)}\n\n"
                 + $"保存形式　{string.Join(" / ", replacement.Keys)}{warning}\n"
                 + "設定を保存すると、元の内容が置き換わります。データは暗号化されません。",
-                "クリップボードから差し替え", MessageBoxButton.YesNo, MessageBoxImage.Question,
-                MessageBoxResult.No) == MessageBoxResult.Yes)
+                "クリップボードから差し替え", MessageBoxButton.YesNo, MessageBoxResult.No) == MessageBoxResult.Yes)
                 item.Snapshot = replacement;
         }
 
@@ -206,11 +204,11 @@ namespace MyTaskTray
         {
             string name = _vm.CategoryNameDraft.Trim();
             if (!_vm.CanMergeCategory
-                || MessageBox.Show(
+                || ConfirmWindow.Ask(this,
                     $"このカテゴリの項目を、すでにある「{name}」へ移してまとめますか？",
                     "MyTaskTray",
                     MessageBoxButton.OKCancel,
-                    MessageBoxImage.Question) != MessageBoxResult.OK)
+                    MessageBoxResult.OK) != MessageBoxResult.OK)
             {
                 return;
             }
@@ -237,12 +235,12 @@ namespace MyTaskTray
 
             // 項目がなければ失うものもないため、確認しない
             if (_vm.SelectedCategoryItemCount > 0
-                && MessageBox.Show(
+                && ConfirmWindow.Ask(this,
                     $"カテゴリ「{selected.Category}」を削除しますか？\n"
                         + $"中の {_vm.SelectedCategoryItemCount} 件の項目は削除せず、トップレベルへ移します。",
                     "MyTaskTray",
                     MessageBoxButton.OKCancel,
-                    MessageBoxImage.Question) != MessageBoxResult.OK)
+                    MessageBoxResult.OK) != MessageBoxResult.OK)
             {
                 return;
             }

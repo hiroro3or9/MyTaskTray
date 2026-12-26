@@ -44,8 +44,8 @@ public partial class WorkSetEditor : Window
 
     private void DeleteSet(object sender, RoutedEventArgs e)
     {
-        if (Current == null || MessageBox.Show(this, $"「{Current.Name}」を削除しますか？", Title,
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (Current == null || ConfirmWindow.Ask(this, $"「{Current.Name}」を削除しますか？", Title,
+            MessageBoxButton.YesNo, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         Results.Remove(Current);
         Reload(0);
     }

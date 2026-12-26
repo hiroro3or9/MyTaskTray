@@ -72,8 +72,8 @@ public partial class WorkflowWindow : Window, IDisposable
 
     private void Regenerate(object sender, RoutedEventArgs e)
     {
-        if (!_edited || MessageBox.Show(this, "編集内容を破棄して元の文字列から再分割しますか？", Title,
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) Split();
+        if (!_edited || ConfirmWindow.Ask(this, "編集内容を破棄して元の文字列から再分割しますか？", Title,
+            MessageBoxButton.YesNo, MessageBoxResult.No) == MessageBoxResult.Yes) Split();
     }
 
     private void Split()
@@ -229,6 +229,7 @@ public partial class WorkflowWindow : Window, IDisposable
     private void Submit(object sender, RoutedEventArgs e)
     {
         Refresh();
+        Notice.Clear();
         if (Commit.IsEnabled && _submit(new(_items), _output, TabNext.IsChecked == true)) DialogResult = true;
     }
 

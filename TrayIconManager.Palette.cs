@@ -155,8 +155,8 @@ public sealed partial class TrayIconManager
                 for (int i = 0; i < 40 && Active() && InputInjector.ModifiersDown; i++) await Task.Delay(25);
                 if (!await Verify())
                 {
-                    if (!Active() || !Current() || MessageBox.Show("元の入力先を確認できません。コピーだけしますか？",
-                        title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    if (!Active() || !Current() || ConfirmWindow.Ask(null, "元の入力先を確認できません。コピーだけしますか？",
+                        title, MessageBoxButton.YesNo, MessageBoxResult.No) != MessageBoxResult.Yes)
                         return;
                     copy = true;
                 }
@@ -164,8 +164,8 @@ public sealed partial class TrayIconManager
             if (!Current() || !Active()) { Stop("設定またはクリップボードが変わったため中止しました。"); return; }
             var error = ClipboardService.CaptureFormats(out var original, out bool incomplete, allowEmpty: true);
             bool backedUp = error == null && !incomplete;
-            if (!copy && !backedUp && MessageBox.Show((error ?? "復元できない形式があります。") +
-                " 元に戻せません。続けますか？", title, MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            if (!copy && !backedUp && ConfirmWindow.Ask(null, (error ?? "復元できない形式があります。") +
+                " 元に戻せません。続けますか？", title, MessageBoxButton.YesNo,
                 MessageBoxResult.No) != MessageBoxResult.Yes) return;
             var clipboard = new WorkflowClipboard(number, backedUp ? original : null);
             run.Clipboard = clipboard;

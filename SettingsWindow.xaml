@@ -295,6 +295,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- ヘッダー -->
@@ -585,6 +586,7 @@
                                  AutomationProperties.Name="コピーする文字列"
                                  FontFamily="Consolas, Yu Gothic UI"
                                  MinHeight="150" MaxHeight="320" Text="{Binding SelectedItem.EditorText, UpdateSourceTrigger=PropertyChanged}" />
+                        <local:FieldError x:Name="ContentError" Target="{x:Reference TextBox_Content}" />
 
                         <StackPanel Margin="0,16,0,0" Visibility="{Binding SelectedItem.ShowOriginal, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="そのまま登録" Style="{StaticResource SectionTitle}" />
@@ -598,6 +600,7 @@
                                 <Button Content="保存内容をコピー" Click="OnCopySnapshot" Margin="0,0,8,8" />
                                 <Button Content="クリップボードから差し替え…" Click="OnReplaceSnapshot" Margin="0,0,0,8" />
                             </WrapPanel>
+                            <local:NoticeBar x:Name="SnapshotNotice" Margin="0,0,0,8" />
                             <TextBlock Text="HTML の本文に差し込みを追加できます。メンションの変更は Teams で編集してから「クリップボードから差し替え」を選びます。"
                                        TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text.Secondary}" />
                         </StackPanel>
@@ -650,7 +653,7 @@
                             <Grid Margin="0,0,0,4">
                                 <TextBlock Text="プレビュー（実際にコピーされる文字列）" VerticalAlignment="Center"
                                            Style="{StaticResource FieldLabel}" Margin="0" />
-                                <Button Content="コピーして試す" HorizontalAlignment="Right" Padding="10,3" MinHeight="26"
+                                <Button x:Name="CopyPreviewButton" Content="コピーして試す" HorizontalAlignment="Right" Padding="10,3" MinHeight="26"
                                         Style="{StaticResource SubtleButton}" Click="OnCopyPreview"
                                         ToolTip="プレビューの内容をクリップボードにコピーします（連番は進みません）" />
                             </Grid>
@@ -658,6 +661,7 @@
                                      TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                      Foreground="{DynamicResource Brush.Preview.Text}"
                                      Text="{Binding Preview, Mode=OneWay}" />
+                            <local:NoticeBar x:Name="PreviewNotice" Margin="0,8,0,0" />
                         </StackPanel>
 
                         <!-- 見出しの右に今の設定を出し、開かなくても中身が分かるようにする -->
@@ -667,7 +671,7 @@
                                 <StackPanel>
                                     <StackPanel Margin="0,0,0,16" Visibility="{Binding SelectedItem.IsTemplate, Converter={StaticResource BoolToVis}}">
                                         <TextBlock Text="クリップボードの内容" Style="{StaticResource FieldLabel}" />
-                                        <ComboBox Width="200" HorizontalAlignment="Left"
+                                        <ComboBox x:Name="ClipboardConditionBox" Width="200" HorizontalAlignment="Left"
                                                   AutomationProperties.Name="クリップボードの内容による表示条件"
                                                   ItemsSource="{Binding ClipboardMatchOptions}"
                                                   DisplayMemberPath="Name" SelectedValuePath="Kind"
@@ -687,8 +691,20 @@
                                                   Visibility="{Binding SelectedItem.CanApplyToEachLine, Converter={StaticResource BoolToVis}}"
                                                   ToolTip="20 行をコピーしてこの項目を選ぶと、20 行ぶんの結果が改行でつながってコピーされます。条件に合わない行（見出し行や空行）は飛ばします" />
 
-                                        <TextBlock Margin="0,7,0,0" Style="{StaticResource Hint}"
-                                                   Text="{Binding ClipboardConditionStatus}" />
+                                        <TextBlock Margin="0,7,0,0" Text="{Binding ClipboardConditionStatus}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding (local:FieldError.IsInvalid), ElementName=ClipboardPatternBox}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding (local:FieldError.IsInvalid), ElementName=ClipboardConditionBox}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </StackPanel>
 
                                     <TextBlock Style="{StaticResource FieldLabel}"
@@ -713,8 +729,17 @@
                                     <TextBox x:Name="AppTitleBox" FontFamily="Consolas, Yu Gothic UI"
                                              Text="{Binding SelectedItem.AppTitlePattern, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="例: /issues/ （タイトルは言語やバージョンで変わることがあります）" />
-                                    <TextBlock Margin="0,7,0,0" Style="{StaticResource Hint}"
-                                               Text="{Binding AppConditionStatus}" />
+                                    <TextBlock Margin="0,7,0,0" Text="{Binding AppConditionStatus}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding (local:FieldError.IsInvalid), ElementName=AppTitleBox}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                             </Expander>
 
@@ -726,6 +751,7 @@
                                     <TextBox x:Name="ExpansionTriggerBox" MaxLength="32" Width="200" HorizontalAlignment="Left"
                                              AutomationProperties.Name="合図の文字列"
                                              Text="{Binding SelectedItem.ExpansionTrigger, UpdateSourceTrigger=PropertyChanged}" />
+                                    <local:FieldError x:Name="TriggerError" Target="{x:Reference ExpansionTriggerBox}" />
                                     <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,0"
                                                Text="例: ;sig　IME オフで打ち終えると本文に置き換えます。大文字・小文字を区別します。通常のテキスト項目で使用でき、展開後の本文はクリップボードにも残ります。" />
                                 </StackPanel>
@@ -742,8 +768,9 @@
                                         <CheckBox Content="穴埋め式テンプレート" VerticalAlignment="Center"
                                                   IsChecked="{Binding SelectedItem.UseForms}"
                                                   ToolTip="{}{ask:件名} などの入力欄を、実行時に画面で入力します" />
-                                        <Button Content="入力欄の設定..." Click="EditFields" Margin="12,0,0,0" />
+                                        <Button x:Name="EditFieldsButton" Content="入力欄の設定..." Click="EditFields" Margin="12,0,0,0" />
                                     </WrapPanel>
+                                    <local:NoticeBar x:Name="FieldsNotice" Margin="0,8,0,0" />
                                 </StackPanel>
                             </Expander>
                         </StackPanel>
@@ -753,8 +780,11 @@
             </Border>
         </Grid>
 
+        <!-- 保存できなかった理由。見落とすと入力が失われるため、閉じるか次に保存するまで残す -->
+        <local:NoticeBar x:Name="Notice" Grid.Row="2" Margin="18,14,18,0" />
+
         <!-- フッター -->
-        <Grid Grid.Row="2" Margin="18,14,18,16">
+        <Grid Grid.Row="3" Margin="18,14,18,16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -781,7 +811,7 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="キャンセル" Width="104" Click="OnCancel" IsCancel="True" />
                 <!-- IsDefault にしない。検索欄や名前欄で Enter を押しただけで、保存して閉じてしまうため -->
-                <Button Content="保存して閉じる" Width="132" Margin="8,0,0,0" ToolTip="保存して閉じる（Ctrl+S）"
+                <Button x:Name="SaveButton" Content="保存して閉じる" Width="132" Margin="8,0,0,0" ToolTip="保存して閉じる（Ctrl+S）"
                         Style="{StaticResource AccentButton}" Click="OnSave" />
             </StackPanel>
         </Grid>

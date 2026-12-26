@@ -1,4 +1,3 @@
-using System.Windows;
 using System.Windows.Controls;
 using MyTaskTray.Services;
 
@@ -8,17 +7,17 @@ namespace MyTaskTray;
 internal sealed class FormCapture : IDisposable
 {
     private readonly Action<uint>? _accepted;
-    private readonly Window _window;
+    private readonly NoticeBar _notice;
     private readonly Dictionary<InputCaptureDefinition, TextBox> _inputs;
     private readonly Button _confirm;
     private readonly Button _start = new() { Content = "コピーで収集" };
     private ClipboardCaptureSession? _session;
     public uint? Sequence { get; private set; }
 
-    public FormCapture(Window window, Panel buttons, Dictionary<InputCaptureDefinition,TextBox> inputs, Button confirm, Action<uint>? accepted = null)
+    public FormCapture(NoticeBar notice, Panel buttons, Dictionary<InputCaptureDefinition,TextBox> inputs, Button confirm, Action<uint>? accepted = null)
     {
         _accepted = accepted;
-        _window = window;
+        _notice = notice;
         _inputs = inputs;
         _confirm = confirm;
         buttons.Children.Insert(0, _start);
@@ -31,6 +30,7 @@ internal sealed class FormCapture : IDisposable
     private void Start()
     {
         if (_session != null) return;
+        _notice.Clear();
         try
         {
             _session = new ClipboardCaptureSession([.. _inputs.Keys], Prompt, Complete,
@@ -45,7 +45,7 @@ internal sealed class FormCapture : IDisposable
         catch (Exception)
         {
             Dispose();
-            MessageBox.Show(_window, "コピー収集を開始できませんでした。");
+            _notice.ShowError("コピー収集を開始できませんでした。");
         }
     }
 

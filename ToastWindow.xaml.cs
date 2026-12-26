@@ -1,5 +1,8 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -8,7 +11,7 @@ namespace MyTaskTray
 {
     /// <summary>
     /// コピー完了などを画面右下に短時間だけ知らせる小さな通知。
-    /// フォーカスを奪わないため <c>ShowActivated="False"</c> で表示する。
+    /// フォーカスを奪わないため <c>ShowActivated="False"</c> で表示し、押されても前面にならない。
     /// </summary>
     public partial class ToastWindow : Window
     {
@@ -26,39 +29,89 @@ namespace MyTaskTray
             }
         }
 
-        private readonly DispatcherTimer _timer;
+        private static readonly TimeSpan ShortDuration = TimeSpan.FromMilliseconds(1800);
+
+        /// <summary>読んでから「再試行」を押すまでの余裕。</summary>
+        private static readonly TimeSpan FailureDuration = TimeSpan.FromSeconds(8);
+
+        private readonly DispatcherTimer? _timer;
+        private readonly Action? _retry;
         private bool _closing;
 
-        private ToastWindow()
+        /// <param name="duration">自動で消すまでの時間。null なら閉じるまで残す。</param>
+        private ToastWindow(string title, string body, TimeSpan? duration, bool failure, Action? retry)
         {
             InitializeComponent();
 
-            _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
-            _timer.Tick += (_, _) => FadeOutAndClose();
+            TitleText.Text = title;
+            BodyText.Text = body;
+            BodyText.Visibility = string.IsNullOrEmpty(body) ? Visibility.Collapsed : Visibility.Visible;
+            _retry = retry;
+            if (failure)
+            {
+                Mark.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Brush.Danger");
+
+                // 何をすればよいかまで読めるよう、1 行に収めず最後まで出す
+                BodyText.TextWrapping = TextWrapping.Wrap;
+                Actions.Visibility = Visibility.Visible;
+                RetryButton.Visibility = retry is null ? Visibility.Collapsed : Visibility.Visible;
+
+                // 読んでいる途中や、ボタンを押そうとしたときに消えないようにする。
+                // ふつうの通知では行わない。トレイのメニューを選んだ直後はマウスが通知の真下にあり、残り続けてしまう
+                MouseEnter += (_, _) => _timer?.Stop();
+                MouseLeave += (_, _) =>
+                {
+                    if (!_closing) _timer?.Start();
+                };
+            }
+
+            AutomationProperties.SetLiveSetting(TitleText, AutomationLiveSetting.Polite);
+            AutomationProperties.SetName(TitleText, string.IsNullOrEmpty(body) ? title : title + "　" + body);
+
+            if (duration is { } time)
+            {
+                _timer = new DispatcherTimer { Interval = time };
+                _timer.Tick += (_, _) => FadeOutAndClose();
+            }
 
             SizeChanged += (_, _) => Reposition();
+            SourceInitialized += (_, _) =>
+            {
+                IntPtr handle = new WindowInteropHelper(this).Handle;
+                SetWindowLongW(handle, ExtendedStyle, GetWindowLongW(handle, ExtendedStyle) | NoActivate | ToolWindow);
+            };
         }
 
         /// <summary>通知を表示する。連続して呼ばれた場合は前の通知を置き換える。</summary>
         public static void ShowToast(string title, string body)
         {
-            if (Application.Current is null)
-            {
-                return;
-            }
+            if (Application.Current is not null) Open(Create(title, body));
+        }
 
+        /// <summary>
+        /// 失敗を知らせる。<paramref name="retry"/> を渡すと「再試行」を付ける。
+        /// </summary>
+        /// <param name="stay">見落とすと困るものは true にし、閉じるまで残す。</param>
+        internal static void ShowFailure(string title, string body, Action? retry = null, bool stay = false)
+        {
+            if (Application.Current is not null) Open(CreateFailure(title, body, retry, stay));
+        }
+
+        internal static ToastWindow Create(string title, string body, TimeSpan? duration = null)
+            => new(title, body, duration ?? ShortDuration, failure: false, retry: null);
+
+        internal static ToastWindow CreateFailure(string title, string body, Action? retry, bool stay)
+            => new(title, body, stay ? null : FailureDuration, failure: true, retry);
+
+        internal static void Open(ToastWindow toast)
+        {
             _current?.CloseNow();
-
-            ToastWindow toast = new();
-            toast.TitleText.Text = title;
-            toast.BodyText.Text = body;
-            toast.BodyText.Visibility = string.IsNullOrEmpty(body) ? Visibility.Collapsed : Visibility.Visible;
-
             _current = toast;
             toast.Show();
             toast.Reposition();
             toast.BeginAnimation(OpacityProperty, CreateFade(0, 1, 140));
-            toast._timer.Start();
+            toast._timer?.Start();
+            FieldError.Announce(toast.TitleText);
         }
 
         private void Reposition()
@@ -111,6 +164,21 @@ namespace MyTaskTray
 
         private void OnClicked(object sender, MouseButtonEventArgs e) => FadeOutAndClose();
 
+        private void OnDismiss(object sender, RoutedEventArgs e) => FadeOutAndClose();
+
+        private void OnRetry(object sender, RoutedEventArgs e)
+        {
+            if (_closing)
+            {
+                return;
+            }
+
+            // やり直した結果を次の通知で伝えるため、先に閉じる
+            _closing = true;
+            CloseNow();
+            _retry?.Invoke();
+        }
+
         private void FadeOutAndClose()
         {
             if (_closing)
@@ -119,7 +187,7 @@ namespace MyTaskTray
             }
 
             _closing = true;
-            _timer.Stop();
+            _timer?.Stop();
 
             DoubleAnimation fade = CreateFade(Opacity, 0, 220);
             fade.Completed += (_, _) => CloseNow();
@@ -128,7 +196,8 @@ namespace MyTaskTray
 
         private void CloseNow()
         {
-            _timer.Stop();
+            _closing = true;
+            _timer?.Stop();
 
             if (ReferenceEquals(_current, this))
             {
@@ -144,5 +213,12 @@ namespace MyTaskTray
         {
             FillBehavior = FillBehavior.HoldEnd,
         };
+
+        private const int ExtendedStyle = -20;
+        private const int NoActivate = 0x08000000;
+        private const int ToolWindow = 0x80;
+
+        [DllImport("user32.dll")] private static extern int GetWindowLongW(IntPtr hwnd, int index);
+        [DllImport("user32.dll")] private static extern int SetWindowLongW(IntPtr hwnd, int index, int value);
     }
 }

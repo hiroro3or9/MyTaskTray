@@ -38,18 +38,39 @@ public partial class SettingsWindow
         fields.Children.Add(kind);
         fields.Children.Add(new TextBlock { Text = "欄名", Margin = new Thickness(0,8,0,4) });
         fields.Children.Add(name);
+        var nameError = new FieldError { Target = name };
+        fields.Children.Add(nameError);
         fields.Children.Add(new TextBlock { Text = "1 行の初期値、選択候補（例　東京|大阪）、チェック時の文", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,8,0,4) });
         fields.Children.Add(args);
-        kind.SelectionChanged += (_, _) => args.IsEnabled = kind.SelectedIndex is 0 or 5 or 6;
+        var argsError = new FieldError { Target = args };
+        fields.Children.Add(argsError);
+        kind.SelectionChanged += (_, _) =>
+        {
+            argsError.Clear();
+            args.IsEnabled = kind.SelectedIndex is 0 or 5 or 6;
+        };
         int caret = TextBox_Content.SelectionStart;
         string token = "";
         var dialog = FieldDialog("穴埋め入力欄", fields, "挿入", () =>
         {
-            if (!TemporaryMemory.ValidName(name.Text)) { MessageBox.Show("欄名を確認してください。"); return false; }
+            if (!TemporaryMemory.ValidName(name.Text))
+            {
+                nameError.ShowAndFocus("欄名を入力してください。改行、波括弧、縦棒、コロンは使えません。");
+                return false;
+            }
             token = "{" + types[kind.SelectedIndex] + ":" + name.Text.Trim()
                 + (args.IsEnabled && args.Text.Length > 0 ? "|" + args.Text : "") + "}";
-            try { return TemplateEngine.FormFields(token).Count == 1; }
-            catch (FormatException error) { MessageBox.Show(error.Message); return false; }
+            try { if (TemplateEngine.FormFields(token).Count == 1) return true; }
+            catch (FormatException) { }
+
+            // 欄名は確かめてあるため、残る原因は種類ごとの内容だけ
+            argsError.ShowAndFocus(kind.SelectedIndex switch
+            {
+                5 => "選択候補を縦棒で区切って 2 つ以上入力してください（例　東京|大阪）。波括弧は使えません。",
+                6 => "チェック時の文を入力してください。波括弧と縦棒は使えません。",
+                _ => "初期値を 1 行で入力してください。波括弧と縦棒は使えません。",
+            });
+            return false;
         });
         if (dialog.ShowDialog() != true) return;
         item.UseForms = true;
@@ -61,12 +82,13 @@ public partial class SettingsWindow
     private void EditFields(object sender, RoutedEventArgs e)
     {
         if (_vm.SelectedItem is not { } item) return;
+        FieldsNotice.Clear();
         List<FormField> definitions;
         try { definitions = TemplateEngine.FormFields(item.Text); }
-        catch (FormatException error) { MessageBox.Show(this, error.Message); return; }
+        catch (FormatException error) { FieldsNotice.ShowError("本文の" + error.Message); return; }
         if (definitions.Count == 0)
         {
-            MessageBox.Show(this, "「差し込みを挿入」から穴埋め入力欄を追加してください。");
+            FieldsNotice.ShowInfo("本文に入力欄がありません。「差し込みを挿入」から穴埋め入力欄を追加してください。");
             return;
         }
         var fields = new StackPanel();

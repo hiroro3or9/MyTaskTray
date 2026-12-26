@@ -99,18 +99,20 @@ public partial class ExampleRulesWindow : Window, IDisposable
 
     private void Accept(object sender, RoutedEventArgs e)
     {
-        if (Candidates.SelectedItem is not RuleCandidate candidate || string.IsNullOrWhiteSpace(RuleName.Text))
+        // 候補を選ぶまで、このボタンは押せない
+        if (Candidates.SelectedItem is not RuleCandidate candidate) return;
+        if (string.IsNullOrWhiteSpace(RuleName.Text))
         {
-            MessageBox.Show(this, "候補と名前を指定してください。");
+            NameError.ShowAndFocus("名前を入力してください。");
             return;
         }
         var item = candidate.Create();
         item.Name = RuleName.Text.Trim();
         item.Category = Category.Text.Trim();
         if (Examples().Any(pair => RuleCandidate.Apply(item, pair.Before) != pair.After)) return;
-        if (candidate.Literals.Length > 0 && MessageBox.Show(this,
+        if (candidate.Literals.Length > 0 && ConfirmWindow.Ask(this,
             "次の固定文字を設定に含めますか？\n" + candidate.Literals, Title, MessageBoxButton.YesNo,
-            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            MessageBoxResult.No) != MessageBoxResult.Yes) return;
         Result = item;
         DialogResult = true;
     }
