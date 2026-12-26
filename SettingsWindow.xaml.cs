@@ -247,7 +247,8 @@ namespace MyTaskTray
                 return;
             }
 
-            if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            // Ctrl+Alt+S などは、ショートカットキーの欄へ押して入力できるよう、ここでは受け取らない
+            if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
             {
                 OnSave(sender, e);
                 e.Handled = true;

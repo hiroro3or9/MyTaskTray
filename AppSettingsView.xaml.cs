@@ -44,11 +44,16 @@ namespace MyTaskTray
 
         internal void ShowPage(AppSettingsPage page) => Nav.SelectedIndex = (int)page;
 
-        internal void FocusMenuHotKey() => FocusAndSelect(AppSettingsPage.HotKeys, HotKeyBox);
+        /// <summary>誤りのある最初のホットキーへ移る。</summary>
+        internal void FocusHotKeyError()
+        {
+            if (ViewModel.HotKeys.FirstOrDefault(row => row.HasError) is { } row)
+            {
+                FocusAndSelect(AppSettingsPage.HotKeys, () => FindKeyBox(row));
+            }
+        }
 
-        internal void FocusSwapCopyHotKey() => FocusAndSelect(AppSettingsPage.HotKeys, SwapCopyHotKeyBox);
-
-        internal void FocusSprintAnchor() => FocusAndSelect(AppSettingsPage.Values, SprintAnchorBox);
+        internal void FocusSprintAnchor() => FocusAndSelect(AppSettingsPage.Values, () => SprintAnchorBox);
 
         internal void ShowRepeatSettings()
         {
@@ -56,16 +61,17 @@ namespace MyTaskTray
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => RepeatSection.BringIntoView()));
         }
 
-        private void FocusAndSelect(AppSettingsPage page, TextBox box)
+        private void FocusAndSelect(AppSettingsPage page, Func<TextBox?> find)
         {
             ShowPage(page);
 
-            // 直前まで隠れていたページは、配置が終わるまでフォーカスを受け取れない
+            // 直前まで隠れていたページは、配置が終わるまで欄が作られず、フォーカスも受け取れない
             Dispatcher.BeginInvoke(
                 new Action(() =>
                 {
-                    box.Focus();
-                    box.SelectAll();
+                    TextBox? box = find();
+                    box?.Focus();
+                    box?.SelectAll();
                 }),
                 DispatcherPriority.Input);
         }
@@ -111,47 +117,84 @@ namespace MyTaskTray
         // ホットキー
         // ==================================================================
 
-        /// <summary>ホットキー欄で単体指定できるキーを押したら、その名前を入力する。</summary>
+        private TextBox? FindKeyBox(HotKeyRow row)
+            => HotKeyList.ItemContainerGenerator.ContainerFromItem(row) is ContentPresenter { ContentTemplate: { } template } container
+                ? template.FindName("KeyBox", container) as TextBox
+                : null;
+
+        private void OnClearHotKey(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { DataContext: HotKeyRow row })
+            {
+                row.Value = string.Empty;
+
+                // ボタンは消えるため、続けて入力できるよう欄へ戻す
+                FindKeyBox(row)?.Focus();
+            }
+        }
+
+        /// <summary>ホットキーに使える組み合わせを押したら、その表記を入力する。</summary>
         private void OnKeyBoxPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (sender is not TextBox box || !TryGetStandaloneKeyName(e.Key, out string name))
+            // Alt と一緒に押したキーは SystemKey に入る
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (sender is not TextBox box || !TryGetGesture(key, Keyboard.Modifiers, out HotKeyGesture gesture))
             {
                 return;
             }
 
             e.Handled = true;
-            box.Text = name;
-            box.CaretIndex = name.Length;
+            box.Text = gesture.DisplayName;
+            box.CaretIndex = box.Text.Length;
         }
 
         /// <summary>
-        /// 修飾キーなしで指定できるキーの表記。押して入れられるものだけを並べる。
+        /// 押したキーを、登録できるホットキーとして読む。
         ///
         /// <para>
         /// 無変換と変換は、この欄が全角入力を避けるため IME を切っており、
         /// 「無変換」という文字自体を打てない。ローマ字（muhenkan / henkan）でも
         /// 指定できるが、押して入れられるほうが早く、打ち間違いも起きない。
-        /// アプリケーションキー・Pause・F13〜F24 も同じ扱いにする。
         /// </para>
         /// </summary>
-        private static bool TryGetStandaloneKeyName(Key key, out string name)
+        internal static bool TryGetGesture(Key key, ModifierKeys modifiers, out HotKeyGesture gesture)
         {
-            if (key is >= Key.F13 and <= Key.F24)
+            gesture = default;
+
+            // 欄の編集（全選択・コピー・切り取り・貼り付け・元に戻す・やり直し）、保存、
+            // ウィンドウを閉じる操作は奪わない。どうしても登録したい場合は文字で入力できる
+            if ((modifiers == ModifierKeys.Control
+                    && key is Key.A or Key.C or Key.X or Key.V or Key.Z or Key.Y or Key.S)
+                || (modifiers == ModifierKeys.Alt && key == Key.F4))
             {
-                name = "F" + (13 + (key - Key.F13));
-                return true;
+                return false;
             }
 
-            name = key switch
+            string? name = key switch
             {
+                >= Key.A and <= Key.Z => key.ToString(),
+                >= Key.D0 and <= Key.D9 => (key - Key.D0).ToString(),
+                >= Key.F1 and <= Key.F24 => "F" + (1 + (key - Key.F1)),
                 Key.ImeNonConvert => "無変換",
                 Key.ImeConvert => "変換",
                 Key.Apps => "アプリケーション",
                 Key.Pause => "Pause",
-                _ => string.Empty,
+                _ => null,
             };
+            if (name is null)
+            {
+                return false;
+            }
 
-            return name.Length > 0;
+            List<string> parts = [];
+            if (modifiers.HasFlag(ModifierKeys.Control)) parts.Add("Ctrl");
+            if (modifiers.HasFlag(ModifierKeys.Alt)) parts.Add("Alt");
+            if (modifiers.HasFlag(ModifierKeys.Shift)) parts.Add("Shift");
+            if (modifiers.HasFlag(ModifierKeys.Windows)) parts.Add("Win");
+            parts.Add(name);
+
+            // 修飾キーなしの文字など、登録できない組み合わせはふつうの入力として欄に渡る
+            return HotKeyGesture.TryParse(string.Join("+", parts), out gesture, out _);
         }
 
         // ==================================================================

@@ -724,6 +724,10 @@
                                 <Setter Property="Text" Value="未保存の変更があります" />
                                 <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding HasHotKeyErrors}" Value="True">
+                                <Setter Property="Text" Value="ショートカットキーに誤りがあります。直すと保存できます" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </TextBlock.Style>

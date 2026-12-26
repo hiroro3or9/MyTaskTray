@@ -7,11 +7,11 @@ internal static class WorkflowKeys
 {
     internal static (int Id, string Label, string Key)[] Bindings(AppSettings s) =>
     [
-        (GlobalHotKeyIds.Menu, "メニュー", s.MenuHotKey),
+        (GlobalHotKeyIds.Menu, "トレイメニューを開く", s.MenuHotKey),
         (GlobalHotKeyIds.SwapCopy, "Swap コピー", s.SwapCopyHotKey),
         (0x4D56, "分割して貼り付け", s.SplitHotKey),
         (0x4D57, "まとめる", s.JoinHotKey),
-        (0x4D5E, "繰り返しコピーの設定", s.RepeatHotKey),
+        (0x4D5E, "繰り返しコピーの設定を開く", s.RepeatHotKey),
         (0x4D5D, "作業セット", s.WorkSetHotKey),
         (0x4D5C, "例からルールを作成", s.ExampleHotKey),
         (0x4D5B, "穴埋め式テンプレート", s.FormHotKey),
@@ -20,16 +20,33 @@ internal static class WorkflowKeys
         (0x4D58, "選択文字列のその場変換", s.SelectionHotKey)
     ];
 
+    /// <summary>
+    /// 各キーの誤りを、渡した順に返す。誤りがなければ空文字。空欄は「無効」として受け付ける。
+    /// 重複は、どちらを直してもよいため両方に付ける。
+    /// </summary>
+    internal static IReadOnlyList<string> FindErrors(IReadOnlyList<(string Label, string Key)> keys)
+    {
+        string[] errors = [.. keys.Select(_ => "")];
+        Dictionary<(uint, uint), int> assigned = [];
+        for (int i = 0; i < keys.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(keys[i].Key)) continue;
+            if (!HotKeyGesture.TryParse(keys[i].Key, out var gesture, out errors[i])) continue;
+            var pair = (gesture.Modifiers, gesture.VirtualKey);
+            if (assigned.TryAdd(pair, i)) continue;
+            int first = assigned[pair];
+            errors[i] = $"「{keys[first].Label}」と同じキーです。";
+            if (errors[first].Length == 0) errors[first] = $"「{keys[i].Label}」と同じキーです。";
+        }
+        return errors;
+    }
+
     public static string? Validate(AppSettings settings)
     {
-        Dictionary<(uint, uint), string> assigned = [];
-        foreach (var (_, label, key) in Bindings(settings))
-        {
-            if (string.IsNullOrWhiteSpace(key)) continue;
-            if (!HotKeyGesture.TryParse(key, out var gesture, out var error)) return $"{label}　{error}";
-            var pair = (gesture.Modifiers, gesture.VirtualKey);
-            if (!assigned.TryAdd(pair, label)) return $"{label} と {assigned[pair]} のキーが同じです。";
-        }
+        var bindings = Bindings(settings);
+        var errors = FindErrors([.. bindings.Select(b => (b.Label, b.Key))]);
+        for (int i = 0; i < errors.Count; i++)
+            if (errors[i].Length > 0) return $"{bindings[i].Label}　{errors[i]}";
         return null;
     }
 }

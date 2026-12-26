@@ -233,7 +233,10 @@ public sealed class SequentialProgressWindowTests
             root.Arrange(new Rect(0, 0, 980, 800));
             root.UpdateLayout();
             Assert.False(vm.IsDirty);
-            window.AppPages.HotKeyBox.Text = "Ctrl+Alt+V";
+            window.AppPages.ShowPage(AppSettingsPage.HotKeys);
+            root.UpdateLayout();
+            TextBox keyBox = FindDescendant<TextBox>(window.AppPages.HotKeyList)!;
+            keyBox.Text = "Ctrl+Alt+V";
             window.AppPages.ShowPage(AppSettingsPage.General);
             window.ViewTabs.SelectedIndex = 0;
             Assert.Equal("Ctrl+Alt+V", vm.MenuHotKey);
