@@ -382,6 +382,8 @@
                                 Background="{DynamicResource Brush.Accent}" />
                         <Border x:Name="DropBottom" Height="2" VerticalAlignment="Bottom" Visibility="Collapsed"
                                 Background="{DynamicResource Brush.Accent}" />
+                        <Border x:Name="DropInto" Margin="0,1" CornerRadius="5" Visibility="Collapsed"
+                                BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="2" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -396,6 +398,9 @@
                         </Trigger>
                         <Trigger Property="local:DropIndicator.Position" Value="Below">
                             <Setter TargetName="DropBottom" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="local:DropIndicator.Position" Value="Into">
+                            <Setter TargetName="DropInto" Property="Visibility" Value="Visible" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

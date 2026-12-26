@@ -328,7 +328,10 @@
             <Border Grid.Column="0" Style="{StaticResource Card}">
                 <DockPanel Margin="10">
                     <!-- 検索 -->
-                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button x:Name="AddButton" DockPanel.Dock="Right" Content="＋ 追加 ▾" Padding="10,4" Margin="8,0,0,0"
+                            Click="OnOpenAddPopup" ToolTip="項目・カテゴリ・区切り線を追加（項目は Ctrl+N）" />
+                    <Grid>
                         <TextBox x:Name="FilterBox" Padding="8,5,28,5"
                                  Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Text="項目を検索（Ctrl+F）" Margin="10,0,0,0" VerticalAlignment="Center"
@@ -341,26 +344,18 @@
                                 ToolTip="検索をクリア" Click="OnClearFilter"
                                 Visibility="{Binding HasFilter, Converter={StaticResource BoolToVis}}" />
                     </Grid>
+                    </DockPanel>
 
-                    <!-- 操作ボタン -->
-                    <Grid DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="追加" Padding="10,4" Click="OnAddItem"
-                                    ToolTip="新しい項目を追加（Ctrl+N）" />
-                            <Button Content="区切り線" Padding="10,4" Margin="5,0,0,0" Click="OnAddSeparator"
-                                    ToolTip="メニューに水平線を入れる" />
-                            <Button Content="複製" Padding="10,4" Margin="5,0,0,0" Click="OnDuplicateItem"
-                                    IsEnabled="{Binding CanDuplicate}" ToolTip="選択項目を複製（Ctrl+D）" />
-                            <Button Content="削除" Padding="10,4" Margin="5,0,0,0" Click="OnDeleteItem"
-                                    IsEnabled="{Binding CanDelete}" ToolTip="選択した項目またはカテゴリを削除（Delete）" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="▲" Style="{StaticResource IconButton}" Click="OnMoveUp"
-                                    IsEnabled="{Binding CanReorder}" ToolTip="上へ移動（Alt+↑）" />
-                            <Button Content="▼" Style="{StaticResource IconButton}" Margin="4,0,0,0" Click="OnMoveDown"
-                                    IsEnabled="{Binding CanReorder}" ToolTip="下へ移動（Alt+↓）" />
-                        </StackPanel>
-                    </Grid>
+                    <!-- 並べ替え -->
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Button Content="↑ 上へ" Padding="10,4" Click="OnMoveUp"
+                                IsEnabled="{Binding CanMoveUp}" ToolTip="上へ移動（Alt+↑）" />
+                        <Button Content="↓ 下へ" Padding="10,4" Margin="5,0,0,0" Click="OnMoveDown"
+                                IsEnabled="{Binding CanMoveDown}" ToolTip="下へ移動（Alt+↓）" />
+                        <TextBlock Text="検索中は並べ替えできません" Margin="10,0,0,0" VerticalAlignment="Center"
+                                   Style="{StaticResource Hint}"
+                                   Visibility="{Binding HasFilter, Converter={StaticResource BoolToVis}}" />
+                    </DockPanel>
 
                     <TextBlock DockPanel.Dock="Bottom" Margin="2,8,0,0" Style="{StaticResource Hint}"
                                Text="{Binding StatusText}" />
@@ -385,15 +380,19 @@
             <!-- 右: 選択項目の編集 -->
             <Border Grid.Column="2" Style="{StaticResource Card}">
                 <Grid>
-                    <TextBlock Text="{Binding EditorHint}" MaxWidth="320" Margin="24"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                               TextAlignment="Center" TextWrapping="Wrap"
-                               Foreground="{DynamicResource Brush.Text.Secondary}"
-                               Visibility="{Binding ShowEditorHint, Converter={StaticResource BoolToVis}}" />
+                    <StackPanel MaxWidth="320" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Visibility="{Binding ShowEditorHint, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding EditorHint}" TextAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
+                        <Button Content="区切り線を削除" HorizontalAlignment="Center" Margin="0,14,0,0"
+                                Click="OnDeleteItem" ToolTip="Delete"
+                                Visibility="{Binding IsSeparatorSelected, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
 
                     <!-- カテゴリ見出しを選んだときの一括編集 -->
-                    <Grid Margin="16"
-                          Visibility="{Binding IsCategoryEditable, Converter={StaticResource BoolToVis}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                                  Visibility="{Binding IsCategoryEditable, Converter={StaticResource BoolToVis}}">
+                    <Grid Margin="16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -408,17 +407,16 @@
 
                         <StackPanel Grid.Row="1">
                             <TextBlock Text="カテゴリ名" Style="{StaticResource FieldLabel}" />
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="CategoryNameBox" Grid.Column="0"
-                                         Text="{Binding CategoryNameDraft, UpdateSourceTrigger=PropertyChanged}"
-                                         KeyDown="OnCategoryNameKeyDown" />
-                                <Button Grid.Column="1" Content="名前を変更" Margin="8,0,0,0"
-                                        Padding="12,4" Click="OnRenameCategory" />
-                            </Grid>
+                            <TextBox x:Name="CategoryNameBox" AutomationProperties.Name="カテゴリ名"
+                                     Text="{Binding CategoryNameDraft, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnCategoryNameKeyDown" />
+                            <TextBlock Margin="0,5,0,0" Style="{StaticResource Hint}"
+                                       Foreground="{DynamicResource Brush.Danger}"
+                                       AutomationProperties.LiveSetting="Polite" Text="{Binding CategoryNameProblem}"
+                                       Visibility="{Binding HasCategoryNameProblem, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="同じ名前のカテゴリにまとめる..." HorizontalAlignment="Left" Margin="0,8,0,0"
+                                    Click="OnMergeCategory"
+                                    Visibility="{Binding CanMergeCategory, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
 
                         <StackPanel Grid.Row="2" Margin="0,14,0,0">
@@ -492,10 +490,14 @@
                             </StackPanel>
                         </Border>
 
-                        <Button Grid.Row="4" Content="カテゴリを削除…" HorizontalAlignment="Left"
-                                Margin="0,14,0,0" Padding="12,4" Click="OnRemoveCategory"
-                                ToolTip="中の項目は削除せず、トップレベルへ移します" />
+                        <WrapPanel Grid.Row="4" Margin="0,14,0,0">
+                            <Button Content="＋ このカテゴリに項目を追加" Margin="0,0,8,8" Padding="12,4" Click="OnAddItem"
+                                    ToolTip="Ctrl+N" />
+                            <Button Content="カテゴリを削除…" Margin="0,0,0,8" Padding="12,4" Click="OnRemoveCategory"
+                                    ToolTip="中の項目は削除せず、トップレベルへ移します（Delete）" />
+                        </WrapPanel>
                     </Grid>
+                    </ScrollViewer>
 
                     <!-- 名前 → 本文 → プレビュー → 使う人だけが開く設定、の順。選んですぐ本文を書けるようにする -->
                     <ScrollViewer x:Name="EditorScroller" VerticalScrollBarVisibility="Auto"
@@ -508,6 +510,7 @@
                                 <ColumnDefinition Width="12" />
                                 <ColumnDefinition Width="2*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -517,13 +520,16 @@
                             <TextBox x:Name="NameBox" Grid.Row="1" AutomationProperties.Name="メニューに表示する名前"
                                      Text="{Binding SelectedItem.Name, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Style="{StaticResource FieldLabel}"
-                                       Text="配置先（空欄ならトップレベル）" />
+                                       Text="配置先（任意）" />
                             <TextBox x:Name="CategoryBox" Grid.Row="1" Grid.Column="2" AutomationProperties.Name="配置先"
-                                     ToolTip="入力した名前のサブメニューに入ります。新しい名前なら、新しいカテゴリを作ります"
+                                     ToolTip="入力した名前のサブメニューに入ります。空欄ならトップレベル、新しい名前なら新しいカテゴリになります"
                                      Text="{Binding SelectedItem.Category, UpdateSourceTrigger=PropertyChanged}" />
                             <Button x:Name="CategoryPickButton" Grid.Row="1" Grid.Column="3" Content="▾" Margin="5,0,0,0"
                                     Style="{StaticResource IconButton}" AutomationProperties.Name="配置先を選ぶ"
                                     ToolTip="配置先を選ぶ" Click="OnOpenCategoryPopup" />
+                            <Button x:Name="ItemActionsButton" Grid.Row="1" Grid.Column="4" Content="操作 ▾" Margin="12,0,0,0"
+                                    Padding="10,4" VerticalAlignment="Center" ToolTip="この項目を複製・削除"
+                                    Click="OnOpenItemActions" />
                         </Grid>
 
                         <Grid Margin="0,16,0,6" Visibility="{Binding SelectedItem.ShowEditor, Converter={StaticResource BoolToVis}}">
@@ -837,6 +843,50 @@
                         </ItemsControl>
                     </ScrollViewer>
                 </DockPanel>
+            </Border>
+        </Popup>
+
+        <!-- 追加 -->
+        <Popup x:Name="AddPopup" StaysOpen="False" AllowsTransparency="True" Focusable="True"
+               Placement="Bottom" PlacementTarget="{Binding ElementName=AddButton}"
+               VerticalOffset="4" HorizontalOffset="-10"
+               PreviewKeyDown="OnPopupPreviewKeyDown">
+            <Border Style="{StaticResource PopupCard}" Width="290" Margin="10">
+                <StackPanel Margin="8" KeyboardNavigation.DirectionalNavigation="Cycle">
+                    <Button x:Name="AddItemEntry" Style="{StaticResource RowButton}" Click="OnAddItem">
+                        <StackPanel>
+                            <TextBlock Text="項目（Ctrl+N）" />
+                            <TextBlock Text="選んでいる位置の下に追加します" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource RowButton}" Click="OnAddCategory">
+                        <StackPanel>
+                            <TextBlock Text="カテゴリ" />
+                            <TextBlock Text="項目をまとめるサブメニューを作ります" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource RowButton}" Click="OnAddSeparator" IsEnabled="{Binding CanAddSeparator}">
+                        <StackPanel>
+                            <TextBlock Text="区切り線" />
+                            <TextBlock Text="通常メニューだけに置けます" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Popup>
+
+        <!-- 選択項目の操作 -->
+        <Popup x:Name="ItemActionsPopup" StaysOpen="False" AllowsTransparency="True" Focusable="True"
+               Placement="Bottom" PlacementTarget="{Binding ElementName=ItemActionsButton}"
+               VerticalOffset="4" HorizontalOffset="-80"
+               PreviewKeyDown="OnPopupPreviewKeyDown">
+            <Border Style="{StaticResource PopupCard}" Width="170" Margin="10">
+                <StackPanel Margin="8" KeyboardNavigation.DirectionalNavigation="Cycle">
+                    <Button x:Name="DuplicateEntry" Style="{StaticResource RowButton}" Content="複製（Ctrl+D）"
+                            HorizontalContentAlignment="Left" Click="OnDuplicateItem" />
+                    <Button Style="{StaticResource RowButton}" Content="削除（Delete）..."
+                            HorizontalContentAlignment="Left" Click="OnDeleteItem" />
+                </StackPanel>
             </Border>
         </Popup>
 

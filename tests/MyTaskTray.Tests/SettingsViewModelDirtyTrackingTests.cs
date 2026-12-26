@@ -132,6 +132,134 @@ public sealed class SettingsViewModelDirtyTrackingTests
         });
     }
 
+    /// <summary>項目のないカテゴリも、名前と装飾ごと設定に残り、開き直しても編集できる。</summary>
+    [Fact]
+    public void EmptyCategorySurvivesSavingAndAcceptsItems()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = CreateViewModelWithCategory();
+            viewModel.MarkSaved();
+
+            viewModel.CreateCategory();
+            Assert.True(viewModel.IsDirty);
+            Assert.True(viewModel.IsCategoryEditable);
+            viewModel.CategoryNameDraft = "あとで使う";
+            viewModel.SelectedCategoryColor = "#4F8EF7";
+
+            AppSettings saved = viewModel.ToSettings("", "", null);
+            Assert.DoesNotContain(saved.RegularMenu, node => node.Id == saved.Categories[^1].Id);
+
+            SettingsViewModel reopened = new(saved.Clone());
+            MenuOutlineRow empty = reopened.MenuOutline.Single(row => row.Category == "あとで使う" && row.IsCategory);
+            Assert.Equal(0, empty.ItemCount);
+            Assert.Equal("#4F8EF7", empty.CategoryColor);
+            Assert.Contains(reopened.KnownCategories, category => category.Name == "あとで使う");
+
+            // 既存の項目をドラッグで入れる
+            MenuOutlineRow moving = reopened.MenuOutline.Single(row => row.IsItem);
+            Assert.Equal((true, "「あとで使う」の末尾へ移動"), reopened.DescribeMove(moving, empty, below: false));
+            Assert.True(reopened.MoveOutlineRow(moving, empty, below: false));
+            Assert.Equal(empty.CategoryId, reopened.Items[0].CategoryId);
+            Assert.Equal(1, reopened.MenuOutline.Single(row => row.CategoryId == empty.CategoryId && row.IsCategory).ItemCount);
+
+            // 明示的に削除したものは残らない
+            reopened.SelectedOutlineRow = reopened.MenuOutline.Single(row => row.CategoryId == empty.CategoryId && row.IsCategory);
+            reopened.RemoveSelectedCategory();
+            Assert.DoesNotContain(reopened.ToSettings("", "", null).Categories, category => category.Name == "あとで使う");
+        });
+    }
+
+    [Fact]
+    public void CategoryNameFollowsTypingButNeverMergesByItself()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = CreateViewModelWithCategory();
+            viewModel.CreateCategory();
+            string createdId = viewModel.SelectedOutlineRow!.CategoryId;
+
+            viewModel.CategoryNameDraft = "仕事";
+            Assert.True(viewModel.CanMergeCategory);
+            Assert.True(viewModel.HasCategoryNameProblem);
+            Assert.Equal(2, viewModel.ToSettings("", "", null).Categories.Count);
+
+            viewModel.CategoryNameDraft = "";
+            Assert.False(viewModel.CanMergeCategory);
+            Assert.True(viewModel.HasCategoryNameProblem);
+
+            viewModel.CategoryNameDraft = "仕事2 ";
+            Assert.False(viewModel.HasCategoryNameProblem);
+            Assert.Equal("仕事2 ", viewModel.CategoryNameDraft);
+            Assert.Equal(createdId, viewModel.SelectedOutlineRow!.CategoryId);
+            Assert.Equal("仕事2", viewModel.SelectedOutlineRow.Category);
+
+            viewModel.SelectedOutlineRow = viewModel.MenuOutline.Single(row => row.IsCategory && row.CategoryId == "category-1");
+            viewModel.CategoryNameDraft = "業務";
+            Assert.Equal("業務", viewModel.Items[0].Category);
+            Assert.Equal("category-1", viewModel.Items[0].CategoryId);
+        });
+    }
+
+    [Fact]
+    public void DroppingAnItemIntoACategoryBelowDoesNotMoveTheCategory()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = new(new AppSettings
+            {
+                Items =
+                [
+                    new ClipItem { Id = "a", Name = "A" },
+                    new ClipItem { Id = "b", Name = "B" },
+                    new ClipItem { Id = "c", Name = "C", Category = "仕事" },
+                    new ClipItem { Id = "d", Name = "D" },
+                ],
+            });
+            MenuOutlineRow moving = viewModel.MenuOutline.Single(row => row.Item?.Id == "a");
+            MenuOutlineRow category = viewModel.MenuOutline.Single(row => row.IsCategory);
+
+            Assert.True(viewModel.MoveOutlineRow(moving, category, below: false));
+
+            Assert.Equal(["b", "c", "a", "d"], viewModel.Items.Select(item => item.Id));
+            Assert.Equal("仕事", viewModel.Items[2].Category);
+        });
+    }
+
+    [Fact]
+    public void MoveIsOfferedOnlyInDirectionsThatWork()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = new(new AppSettings
+            {
+                Items =
+                [
+                    new ClipItem { Id = "a", Name = "A" },
+                    new ClipItem { Id = "b", Name = "B" },
+                    new ClipItem { Id = "c", Name = "C", ClipboardCondition = ClipboardMatchKind.Url },
+                ],
+            });
+            Assert.Equal((false, true), (viewModel.CanMoveUp, viewModel.CanMoveDown));
+            viewModel.MoveSelectedOutline(1);
+            Assert.Equal((true, false), (viewModel.CanMoveUp, viewModel.CanMoveDown));
+            Assert.True(viewModel.CanAddSeparator);
+
+            // 条件付きの領域は別の並びで、区切り線は置けない
+            viewModel.SelectedItem = viewModel.Items.Single(item => item.Id == "c");
+            Assert.Equal((false, false), (viewModel.CanMoveUp, viewModel.CanMoveDown));
+            Assert.False(viewModel.CanAddSeparator);
+            (bool allowed, string hint) = viewModel.DescribeMove(
+                viewModel.SelectedOutlineRow!, viewModel.MenuOutline.First(row => row.IsItem), below: false);
+            Assert.False(allowed);
+            Assert.Contains("表示する条件", hint);
+
+            viewModel.SelectedItem = viewModel.Items.Single(item => item.Id == "a");
+            viewModel.FilterText = "A";
+            Assert.Equal((false, false), (viewModel.CanMoveUp, viewModel.CanMoveDown));
+        });
+    }
+
     private static SettingsViewModel CreateViewModelWithCategory()
         => new(new AppSettings
         {

@@ -84,6 +84,8 @@ namespace MyTaskTray.ViewModels
         // 「カテゴリを削除」で消したものは入れない。
         private readonly Dictionary<string, ClipCategory> _retiredCategories = new(StringComparer.Ordinal);
 
+        // 項目がなくても残すカテゴリ。「＋ 追加」で作ったものと、読み込んだ時点で空だったもの。
+        private readonly HashSet<string> _keptCategoryIds;
         private readonly HashSet<(MenuOutlineSection Section, string CategoryId)> _collapsedCategories = [];
         private ForegroundApp _appContext;
 
@@ -181,6 +183,8 @@ namespace MyTaskTray.ViewModels
             _restoreSelection = settings.RestoreSelectionClipboard;
             _rules = SelectionTransforms.Normalize(settings.SelectionRules);
             _categories = [.. settings.Categories.Select(category => category.Clone())];
+            _keptCategoryIds = [.. _categories.Select(category => category.Id)
+                .Except(settings.Items.Select(item => item.CategoryId), StringComparer.Ordinal)];
             _appContext = appContext;
             _showCopyNotification = settings.ShowCopyNotification;
             _sequentialCaptureTrigger = settings.SequentialCaptureTrigger;
@@ -694,7 +698,7 @@ namespace MyTaskTray.ViewModels
 
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasFilter));
-                OnPropertyChanged(nameof(CanReorder));
+                RefreshReorderState();
                 OnPropertyChanged(nameof(StatusText));
             }
         }
@@ -721,8 +725,9 @@ namespace MyTaskTray.ViewModels
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(CanDuplicate));
+                OnPropertyChanged(nameof(IsSeparatorSelected));
                 OnPropertyChanged(nameof(CanDelete));
-                OnPropertyChanged(nameof(CanReorder));
+                RefreshReorderState();
                 OnPropertyChanged(nameof(IsItemEditable));
                 OnPropertyChanged(nameof(IsCategoryEditable));
                 OnPropertyChanged(nameof(IsSequenceVisible));
@@ -779,8 +784,9 @@ namespace MyTaskTray.ViewModels
                     ? value.Category
                     : string.Empty;
 
+                OnPropertyChanged(nameof(CanAddSeparator));
                 OnPropertyChanged(nameof(CanDelete));
-                OnPropertyChanged(nameof(CanReorder));
+                RefreshReorderState();
                 OnPropertyChanged(nameof(IsCategoryEditable));
                 OnPropertyChanged(nameof(ShowEditorHint));
                 OnPropertyChanged(nameof(EditorHint));
@@ -792,7 +798,7 @@ namespace MyTaskTray.ViewModels
             }
         }
 
-        /// <summary>カテゴリ名の編集欄。確定するまで項目側のカテゴリ名は変えない。</summary>
+        /// <summary>カテゴリ名の編集欄。使える名前なら、打つたびに反映する。</summary>
         public string CategoryNameDraft
         {
             get => _categoryNameDraft;
@@ -806,10 +812,16 @@ namespace MyTaskTray.ViewModels
 
                 _categoryNameDraft = next;
                 OnPropertyChanged();
+                ApplyCategoryNameDraft();
             }
         }
 
         public bool CanDuplicate => SelectedItem is not null;
+
+        /// <summary>区切り線は通常メニューにだけ置ける。</summary>
+        public bool CanAddSeparator => SelectedOutlineRow?.Section != MenuOutlineSection.Contextual;
+
+        public bool IsSeparatorSelected => SelectedItem?.IsSeparator == true;
 
         public bool CanDelete => SelectedItem is not null || SelectedOutlineRow?.IsCategory == true;
 
@@ -831,7 +843,7 @@ namespace MyTaskTray.ViewModels
             ? "区切り線には編集する内容がありません。メニューのグループ分けに使えます。"
             : SelectedOutlineRow?.IsSection == true
                 ? "この領域には、トレイメニューで同じ場所に表示される項目がまとまります。"
-                : "左の一覧から項目かカテゴリを選ぶか、「追加」で新しい項目を作成してください。";
+                : "左の一覧から項目かカテゴリを選ぶか、「＋ 追加」で新しい項目を作成してください。";
 
         public int SelectedCategoryItemCount
             => SelectedOutlineRow is { IsCategory: true } row
@@ -841,7 +853,9 @@ namespace MyTaskTray.ViewModels
         public string SelectedCategoryLocation
             => SelectedOutlineRow is { IsCategory: true } row
                 ? row.Section == MenuOutlineSection.Regular
-                    ? "通常メニューに表示されるカテゴリです。"
+                    ? row.ItemCount == 0
+                        ? "項目が入るまで、トレイメニューには表示されません。"
+                        : "通常メニューに表示されるカテゴリです。"
                     : "条件に合うとき「この内容でできること」の中に表示されます。"
                 : string.Empty;
 

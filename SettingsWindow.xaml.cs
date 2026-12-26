@@ -27,6 +27,7 @@ namespace MyTaskTray
 
         private Point _dragStartPoint;
         private bool _dragArmed;
+        private ListBoxItem? _dragSource;
         private MenuOutlineRow? _draggingRow;
 
         // 挿入線を出している行。仮想化でコンテナが消えたり再利用されたりするため、
@@ -238,11 +239,10 @@ namespace MyTaskTray
             // ポップアップ側の PreviewKeyDown には届かず、
             // ここで拾わないと IsCancel のキャンセルボタンが反応して設定画面ごと閉じてしまう。
             if (e.Key == Key.Escape
-                && (InsertPopup.IsOpen || CategoryPopup.IsOpen || AppPopup.IsOpen))
+                && (InsertPopup.IsOpen || CategoryPopup.IsOpen || AppPopup.IsOpen
+                    || AddPopup.IsOpen || ItemActionsPopup.IsOpen))
             {
-                InsertPopup.IsOpen = false;
-                CategoryPopup.IsOpen = false;
-                AppPopup.IsOpen = false;
+                ClosePopups();
                 e.Handled = true;
                 return;
             }

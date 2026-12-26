@@ -201,51 +201,31 @@ namespace MyTaskTray
             e.Handled = true;
         }
 
-        private void OnRenameCategory(object sender, RoutedEventArgs e)
+        /// <summary>同じ名前の別カテゴリへまとめる。名前の変更だけなら、打った時点で反映済み。</summary>
+        private void OnMergeCategory(object sender, RoutedEventArgs e)
         {
-            if (_vm.SelectedOutlineRow is not { IsCategory: true } selected)
-            {
-                return;
-            }
-
-            string next = _vm.CategoryNameDraft.Trim();
-            if (next.Length == 0)
-            {
-                MessageBox.Show(
-                    "カテゴリ名を入力してください。トップレベルへ移す場合は「カテゴリを削除」を使います。",
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-                CategoryNameBox.Focus();
-                return;
-            }
-
-            if (_vm.CategoryExists(next, selected.CategoryId))
-            {
-                MessageBoxResult answer = MessageBox.Show(
-                    $"「{next}」はすでにあります。2つのカテゴリをまとめますか？",
+            string name = _vm.CategoryNameDraft.Trim();
+            if (!_vm.CanMergeCategory
+                || MessageBox.Show(
+                    $"このカテゴリの項目を、すでにある「{name}」へ移してまとめますか？",
                     "MyTaskTray",
                     MessageBoxButton.OKCancel,
-                    MessageBoxImage.Question);
-                if (answer != MessageBoxResult.OK)
-                {
-                    return;
-                }
+                    MessageBoxImage.Question) != MessageBoxResult.OK)
+            {
+                return;
             }
 
-            _vm.RenameSelectedCategory(next);
+            _vm.RenameSelectedCategory(name);
             ItemsList.ScrollIntoView(_vm.SelectedOutlineRow);
         }
 
         private void OnCategoryNameKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.Enter)
+            if (e.Key == Key.Enter)
             {
-                return;
+                OnMergeCategory(sender, e);
+                e.Handled = true;
             }
-
-            OnRenameCategory(sender, e);
-            e.Handled = true;
         }
 
         private void OnRemoveCategory(object sender, RoutedEventArgs e)
@@ -255,13 +235,14 @@ namespace MyTaskTray
                 return;
             }
 
-            MessageBoxResult answer = MessageBox.Show(
-                $"カテゴリ「{selected.Category}」を削除しますか？\n"
-                    + $"中の {_vm.SelectedCategoryItemCount} 件の項目は削除せず、トップレベルへ移します。",
-                "MyTaskTray",
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Question);
-            if (answer != MessageBoxResult.OK)
+            // 項目がなければ失うものもないため、確認しない
+            if (_vm.SelectedCategoryItemCount > 0
+                && MessageBox.Show(
+                    $"カテゴリ「{selected.Category}」を削除しますか？\n"
+                        + $"中の {_vm.SelectedCategoryItemCount} 件の項目は削除せず、トップレベルへ移します。",
+                    "MyTaskTray",
+                    MessageBoxButton.OKCancel,
+                    MessageBoxImage.Question) != MessageBoxResult.OK)
             {
                 return;
             }
@@ -348,10 +329,17 @@ namespace MyTaskTray
                 return;
             }
 
+            ClosePopups();
+            e.Handled = true;
+        }
+
+        private void ClosePopups()
+        {
             InsertPopup.IsOpen = false;
             CategoryPopup.IsOpen = false;
             AppPopup.IsOpen = false;
-            e.Handled = true;
+            AddPopup.IsOpen = false;
+            ItemActionsPopup.IsOpen = false;
         }
 
         // ==================================================================

@@ -265,11 +265,32 @@ namespace MyTaskTray.ViewModels
         public bool NeedsPreviewRefresh
             => IsItemEditable && TemplateEngine.ContainsTimeSensitive(SelectedItem!.Text);
 
+        private string _dragHint = string.Empty;
+
+        /// <summary>ドラッグ中だけ、件数の代わりに出す移動先の説明。</summary>
+        internal string DragHint
+        {
+            get => _dragHint;
+            set
+            {
+                if (!string.Equals(_dragHint, value, StringComparison.Ordinal))
+                {
+                    _dragHint = value;
+                    OnPropertyChanged(nameof(StatusText));
+                }
+            }
+        }
+
         /// <summary>一覧の下に出す件数の表示。</summary>
         public string StatusText
         {
             get
             {
+                if (_dragHint.Length > 0)
+                {
+                    return _dragHint;
+                }
+
                 int total = Items.Count;
                 int copyItems = Items.Count(i => !i.IsSeparator);
 
@@ -279,7 +300,7 @@ namespace MyTaskTray.ViewModels
                 }
 
                 int shown = Items.Count(MatchesFilter);
-                return $"{shown} / {copyItems} 項目を表示中（絞り込み中は並べ替えできません）";
+                return $"{shown} / {copyItems} 項目を表示中";
             }
         }
 
