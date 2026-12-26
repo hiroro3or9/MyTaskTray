@@ -37,7 +37,6 @@ namespace MyTaskTray.ViewModels
             Id = action.Id;
             Name = action.Label;
             Description = action.ToolTip;
-            Group = action.GroupLabel;
             _isVisible = isVisible;
         }
 
@@ -46,8 +45,6 @@ namespace MyTaskTray.ViewModels
         public string Name { get; }
 
         public string Description { get; }
-
-        public string Group { get; }
 
         public bool IsVisible
         {
@@ -81,6 +78,12 @@ namespace MyTaskTray.ViewModels
         private readonly ICollectionView _itemsView;
         private readonly Dictionary<string, bool> _actionStates;
         private readonly List<ClipCategory> _categories;
+
+        // 項目がなくなって外れたカテゴリ。配置先の欄は 1 文字ごとに反映されるため、
+        // 名前を打ち直しただけでもいったん空になる。同じ名前に戻したとき、色とアイコンごと復元する。
+        // 「カテゴリを削除」で消したものは入れない。
+        private readonly Dictionary<string, ClipCategory> _retiredCategories = new(StringComparer.Ordinal);
+
         private readonly HashSet<(MenuOutlineSection Section, string CategoryId)> _collapsedCategories = [];
         private ForegroundApp _appContext;
 

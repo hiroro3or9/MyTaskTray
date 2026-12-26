@@ -193,26 +193,34 @@
             </Grid>
         </DataTemplate>
 
-        <!-- 組み込みアクションの表示設定 1 件 -->
-        <DataTemplate x:Key="ActionSettingTemplate">
-            <CheckBox IsChecked="{Binding IsVisible}" Margin="2,5"
-                      HorizontalContentAlignment="Stretch">
-                <Grid Width="400">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Description}" Margin="0,2,0,0"
-                                   Style="{StaticResource Hint}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding Group}"
-                               VerticalAlignment="Top" Margin="6,1,0,0"
-                               Foreground="{DynamicResource Brush.Text.Secondary}" />
-                </Grid>
-            </CheckBox>
-        </DataTemplate>
+        <!-- 「メニュー項目」と「アプリ設定」の切り替え -->
+        <Style x:Key="ViewTab" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,22,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Line" Background="Transparent" Padding="2,4,2,6"
+                                BorderBrush="Transparent" BorderThickness="0,0,0,2">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter TargetName="Line" Property="BorderBrush"
+                                        Value="{DynamicResource Brush.Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -223,14 +231,26 @@
         </Grid.RowDefinitions>
 
         <!-- ヘッダー -->
-        <StackPanel Grid.Row="0" Margin="18,16,18,0">
-            <TextBlock Text="メニュー構成" FontSize="18" FontWeight="SemiBold" />
-            <TextBlock Margin="0,3,0,0" Style="{StaticResource Hint}"
-                       Text="カテゴリと項目を、トレイメニューに表示される構造で編集します。ドラッグして移動・並べ替えできます。" />
+        <StackPanel Grid.Row="0" Margin="18,12,18,0">
+            <ListBox x:Name="ViewTabs" SelectedIndex="0" SelectionChanged="OnViewSelected"
+                     HorizontalAlignment="Left" ItemContainerStyle="{StaticResource ViewTab}"
+                     AutomationProperties.Name="設定の種類">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBoxItem Content="メニュー項目" />
+                <ListBoxItem Content="アプリ設定" />
+            </ListBox>
+            <TextBlock x:Name="ViewHint" Margin="2,6,0,0" Style="{StaticResource Hint}" />
         </StackPanel>
 
-        <!-- 本体 -->
-        <Grid Grid.Row="1" Margin="18,14,18,0">
+        <!-- アプリ設定 -->
+        <local:AppSettingsView x:Name="AppPages" Grid.Row="1" Margin="18,10,18,0" Visibility="Collapsed" />
+
+        <!-- メニュー項目 -->
+        <Grid x:Name="ItemsView" Grid.Row="1" Margin="18,10,18,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ListColumn" Width="330" MinWidth="250" />
                 <ColumnDefinition Width="10" />
@@ -693,226 +713,28 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                <CheckBox Content="コピーしたときに通知を表示する" VerticalAlignment="Center"
-                          IsChecked="{Binding ShowCopyNotification}" />
-                <Button x:Name="HotKeyButton" Content="ホットキーの設定" Margin="16,0,0,0"
-                        Style="{StaticResource SubtleButton}" Click="OnOpenHotKeySettings"
-                        ToolTip="トレイメニューの表示と Swap コピーのグローバルホットキーを設定します" />
-                <Button x:Name="ActionSettingsButton" Content="アクションの表示" Margin="8,0,0,0"
-                        Style="{StaticResource SubtleButton}" Click="OnOpenActionSettings"
-                        IsEnabled="{Binding HasActionSettings}"
-                        ToolTip="組み込みアクションの表示と、表示されるメニューを確認します" />
-                <Button x:Name="SequentialCaptureButton" Content="連続コピーの設定" Margin="8,0,0,0"
-                        Style="{StaticResource SubtleButton}" Click="OnOpenSequentialCaptureSettings"
-                        ToolTip="連続コピーが 1 件として集める操作の範囲を決めます" />
-                <Button x:Name="SprintButton" Content="スプリントの設定" Margin="8,0,0,0"
-                        Style="{StaticResource SubtleButton}" Click="OnOpenSprintSettings"
-                        ToolTip="{}{date@sprint} などが参照する基準日と長さを決めます" />
-                <Button x:Name="FolderButton" Content="設定フォルダーを開く" Margin="8,0,0,0"
-                        Style="{StaticResource SubtleButton}" Click="OnOpenFolder" />
-            </WrapPanel>
+            <TextBlock Grid.Column="0" VerticalAlignment="Center" Margin="2,0,12,0"
+                       AutomationProperties.LiveSetting="Polite">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="変更はありません" />
+                        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                                <Setter Property="Text" Value="未保存の変更があります" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="キャンセル" Width="104" Click="OnCancel" IsCancel="True" />
-                <Button Content="保存して閉じる" Width="132" Margin="8,0,0,0"
-                        Style="{StaticResource AccentButton}" Click="OnSave" IsDefault="True" />
+                <!-- IsDefault にしない。検索欄や名前欄で Enter を押しただけで、保存して閉じてしまうため -->
+                <Button Content="保存して閉じる" Width="132" Margin="8,0,0,0" ToolTip="保存して閉じる（Ctrl+S）"
+                        Style="{StaticResource AccentButton}" Click="OnSave" />
             </StackPanel>
         </Grid>
-
-        <!-- グローバルホットキー設定パネル -->
-        <Popup x:Name="HotKeyPopup" StaysOpen="False" AllowsTransparency="True" Focusable="True"
-               Placement="Top" PlacementTarget="{Binding ElementName=HotKeyButton}"
-               VerticalOffset="-4" HorizontalOffset="-10"
-               PreviewKeyDown="OnPopupPreviewKeyDown">
-            <Border Style="{StaticResource PopupCard}" Width="420" Margin="10">
-                <ScrollViewer MaxHeight="500" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="14">
-                    <TextBlock Text="メニューを表示するホットキー" FontWeight="SemiBold" />
-                    <TextBlock Margin="0,4,0,10" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="Ctrl+Alt+V のように入力します。空欄なら無効です。通常の文字入力を妨げないよう、Ctrl / Alt / Win のいずれかを必ず含めてください。ただし文字を入力しないキー（無変換・変換・アプリケーション・Pause・F13〜F24）は単体でも指定できます。この欄でそのキーを押すと入ります（登録しているあいだ、そのキー本来の働きは使えなくなります）。" />
-                    <!--
-                        日本語入力が有効なままだと「Ｃｔｒｌ＋Ｖ」のような全角になり、
-                        見た目はほとんど同じなのに解釈だけ失敗する。この欄では IME を切る。
-                        （それでも全角が入りうるため、解釈側でも半角へ揃えている）
-                    -->
-                    <!--
-                        ContextMenu を外すのは、アプリケーションキーを押したときに
-                        テキストボックスの右クリックメニューが出てしまうため。
-                        この欄はキーを 1 つ決めるだけなので、貼り付けメニューは要らない。
-                    -->
-                    <TextBox x:Name="HotKeyBox"
-                             InputMethod.IsInputMethodEnabled="False"
-                             ContextMenu="{x:Null}"
-                             PreviewKeyDown="OnHotKeyBoxPreviewKeyDown"
-                             Text="{Binding MenuHotKey, UpdateSourceTrigger=PropertyChanged}"
-                             ToolTip="キーは A〜Z、0〜9、F1〜F24、無変換、変換、アプリケーション、Pause を指定できます" />
-                    <TextBlock Margin="0,8,0,0" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="{Binding MenuHotKeyStatus}" />
-
-                    <Border Height="1" Margin="0,14,0,12"
-                            Background="{DynamicResource Brush.Separator}" />
-
-                    <TextBlock Text="Swap コピーのホットキー" FontWeight="SemiBold" />
-                    <TextBlock Margin="0,4,0,10" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="選択している文字をコピーし、その場へ元のクリップボードの内容を貼り付けます。次に貼り付けられるのは、選択していた文字です。空欄なら無効です。書き方はメニュー用と同じで、メニュー用と同じキーは指定できません。" />
-                    <TextBox x:Name="SwapCopyHotKeyBox"
-                             InputMethod.IsInputMethodEnabled="False"
-                             ContextMenu="{x:Null}"
-                             PreviewKeyDown="OnSwapCopyHotKeyBoxPreviewKeyDown"
-                             Text="{Binding SwapCopyHotKey, UpdateSourceTrigger=PropertyChanged}"
-                             ToolTip="キーは A〜Z、0〜9、F1〜F24、無変換、変換、アプリケーション、Pause を指定できます" />
-                    <TextBlock Margin="0,8,0,0" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="{Binding SwapCopyHotKeyStatus}" />
-                    <TextBlock Margin="0,12,0,4" Text="分割して貼り付け" FontWeight="SemiBold"/>
-                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding SplitHotKey, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Margin="0,8,0,4" Text="まとめる" FontWeight="SemiBold"/>
-                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding JoinHotKey, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Margin="0,8,0,4" Text="選択文字列のその場変換" FontWeight="SemiBold"/>
-                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding SelectionHotKey, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Margin="0,8,0,4" Text="検索パレット" FontWeight="SemiBold"/>
-                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding PaletteHotKey, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Margin="0,8,0,4" Text="一時メモリ" FontWeight="SemiBold"/>
-                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding MemoryHotKey, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Margin="0,8,0,4" Text="穴埋め式テンプレート" FontWeight="SemiBold"/>
-                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding FormHotKey, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Margin="0,8,0,4" Text="例からルールを作成" FontWeight="SemiBold"/>
-                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding ExampleHotKey, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Margin="0,8,0,4" Text="作業セット" FontWeight="SemiBold"/>
-                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding WorkSetHotKey, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Margin="0,8,0,4" Text="繰り返しコピーの設定を開く" FontWeight="SemiBold"/>
-                    <TextBox InputMethod.IsInputMethodEnabled="False" Text="{Binding RepeatHotKey, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Style="{StaticResource Hint}" Text="メニューで非表示にしてもキーは有効です。"/>
-                </StackPanel>
-                </ScrollViewer>
-            </Border>
-        </Popup>
-
-        <!-- 組み込みアクションの表示設定 -->
-        <Popup x:Name="ActionSettingsPopup" StaysOpen="False" AllowsTransparency="True" Focusable="True"
-               Placement="Top" PlacementTarget="{Binding ElementName=ActionSettingsButton}"
-               VerticalOffset="-4" HorizontalOffset="-10"
-               PreviewKeyDown="OnPopupPreviewKeyDown">
-            <Border Style="{StaticResource PopupCard}" Width="470" Margin="10">
-                <StackPanel Margin="14">
-                    <TextBlock Text="アクションの表示" FontWeight="SemiBold" />
-                    <TextBlock Margin="0,4,0,10" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="チェックした機能を、下に示すメニューへ表示します。実行中の作業は、完了またはキャンセルまで先頭に表示されます。" />
-
-                    <CheckBox Content="選択範囲の置換後に元のクリップボードを復元" Margin="0,0,0,8"
-                              IsChecked="{Binding RestoreSelectionClipboard}"/>
-                    <Button Content="選択文字列の変換設定..." Click="EditSelectionRules" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-                    <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <StackPanel Name="RepeatSection" Margin="0,0,0,10">
-                                <TextBlock Text="繰り返しコピーの登録提案" FontWeight="SemiBold"/>
-                                <CheckBox Content="コピー操作後の文字列を端末内で集計する" IsChecked="{Binding RepeatEnabled}"/>
-                                <CheckBox Content="Ctrl+C などコピー系のキー操作だけを対象にする" IsChecked="{Binding RepeatKeysOnly}"/>
-                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                    Text="オフにするとマウスやキーの操作直後も対象です。30 分以内に同じ文字列を 5 回コピーすると「定型文に登録しますか？」と通知します。本文は記録せず、通知済みの印は当日中だけ保持します。"/>
-                                <TextBlock Text="除外するアプリ（例　app.exe, browser.exe）" Margin="0,6,0,3"/>
-                                <TextBox Text="{Binding RepeatExcludedApps, UpdateSourceTrigger=PropertyChanged}"/>
-                                <Button Content="今すぐ記録を消す" Click="ClearRepeat" HorizontalAlignment="Left" Margin="0,6,0,0"/>
-                            </StackPanel>
-                            <CheckBox Content="フォーム単独の貼り付け後にクリップボードを復元" IsChecked="{Binding RestoreFormClipboard}" Margin="0,0,0,6"/>
-                            <Button Content="作業セットを編集..." Click="EditWorkSets" HorizontalAlignment="Left" Margin="0,0,0,6"/>
-                            <CheckBox Content="作業セットの順番貼り付け後に復元" IsChecked="{Binding RestoreWorkSetClipboard}" Margin="0,0,0,8"/>
-                            <Button Content="固定変数を編集..." Click="EditFixedVariables" HorizontalAlignment="Left" Margin="0,0,0,8"/>
-                            <TextBlock Text="検索パレット" FontSize="14" FontWeight="SemiBold"/>
-                            <CheckBox Content="トレイメニューの先頭に表示" IsChecked="{Binding ShowPalette}"/>
-                            <CheckBox Content="Enter でコピー、Ctrl+Enter で貼り付け" IsChecked="{Binding PaletteCopyOnEnter}"/>
-                            <CheckBox Content="貼り付け後に元のクリップボードを復元" IsChecked="{Binding RestorePaletteClipboard}"/>
-                            <CheckBox Content="カーソルのある画面の中央に表示" IsChecked="{Binding PaletteCenter}"/>
-                            <Button Content="利用履歴を消去..." Click="ClearPaletteHistory" HorizontalAlignment="Left" Margin="0,6,0,12"/>
-                            <StackPanel Visibility="{Binding HasWorkToolActionSettings, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="作業ツール" FontSize="14" FontWeight="SemiBold" />
-                                <TextBlock Margin="0,2,0,3" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                           Text="通常時に、メニュー下部の「作業ツール」へ表示されます。" />
-                                <ItemsControl ItemsSource="{Binding WorkToolActionSettings}"
-                                              ItemTemplate="{StaticResource ActionSettingTemplate}" />
-                            </StackPanel>
-
-                            <Border Height="1" Margin="0,10,0,10"
-                                    Background="{DynamicResource Brush.Separator}" />
-
-                            <StackPanel Visibility="{Binding HasContextualActionSettings, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="この内容でできること" FontSize="14" FontWeight="SemiBold" />
-                                <TextBlock Margin="0,2,0,3" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                           Text="クリップボードが条件に合うときだけ、メニュー上部へ表示されます。" />
-                                <ItemsControl ItemsSource="{Binding ContextualActionSettings}"
-                                              ItemTemplate="{StaticResource ActionSettingTemplate}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </ScrollViewer>
-                </StackPanel>
-            </Border>
-        </Popup>
-
-        <!-- 連続コピーの収集条件 -->
-        <Popup x:Name="SequentialCapturePopup" StaysOpen="False" AllowsTransparency="True" Focusable="True"
-               Placement="Top" PlacementTarget="{Binding ElementName=SequentialCaptureButton}"
-               VerticalOffset="-4" HorizontalOffset="-10"
-               PreviewKeyDown="OnPopupPreviewKeyDown">
-            <Border Style="{StaticResource PopupCard}" Width="470" Margin="10">
-                <StackPanel Margin="14">
-                    <TextBlock Text="連続コピーで集める操作" FontWeight="SemiBold" />
-                    <!--
-                        Windows はクリップボードが変わったことしか伝えず、誰がコピーしたかは分からない。
-                        どこまでを利用者の意図と見なすかの線引きなので、選択肢の違いを必ず添える。
-                        判定の考え方は DESIGN_COPY_INTENT.md を参照。
-                    -->
-                    <TextBlock Margin="0,4,0,10" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="Windows はクリップボードが変わったことしか伝えないため、どの操作の結果かはこのアプリが推測します。どこまでを 1 件として集めるかを選べます。" />
-
-                    <ComboBox x:Name="SequentialCaptureBox"
-                              ItemsSource="{Binding SequentialCaptureOptions}"
-                              DisplayMemberPath="Name" SelectedValuePath="Trigger"
-                              SelectedValue="{Binding SequentialCaptureTrigger, Mode=TwoWay}" />
-
-                    <TextBlock Margin="0,8,0,0" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="{Binding SequentialCaptureStatus}" />
-                    <CheckBox Margin="0,12,0,0" Content="分割貼り付け後に元のクリップボードを復元" IsChecked="{Binding RestoreSplitClipboard}"/>
-
-                    <TextBlock Margin="0,10,0,0" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="パスワード管理ソフトなど、コピー元が他のアプリでの保存を断っている内容は、どの設定でも集めません。" />
-                </StackPanel>
-            </Border>
-        </Popup>
-
-        <!-- スプリント設定パネル -->
-        <Popup x:Name="SprintPopup" StaysOpen="False" AllowsTransparency="True" Focusable="True"
-               Placement="Top" PlacementTarget="{Binding ElementName=SprintButton}"
-               VerticalOffset="-4" HorizontalOffset="-10">
-            <Border Style="{StaticResource PopupCard}" Width="420" Margin="10">
-                <StackPanel Margin="14">
-                    <TextBlock Text="スプリントの区切り" FontWeight="SemiBold" />
-                    <TextBlock Margin="0,4,0,10" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="どれか 1 つのスプリントの開始日と長さを決めると、{date@sprint} などが「今日を含むスプリントの開始日」を指すようになります。" />
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Column="0" Text="基準日" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <TextBox Grid.Column="1" x:Name="SprintAnchorBox" MinWidth="110"
-                                 Text="{Binding SprintAnchorText, UpdateSourceTrigger=PropertyChanged}"
-                                 ToolTip="yyyy-MM-dd 形式（例 2026-04-06）。空にするとスプリントの差し込みを使いません" />
-                        <TextBlock Grid.Column="2" Text="長さ" VerticalAlignment="Center" Margin="14,0,8,0" />
-                        <TextBox Grid.Column="3" Width="52" TextAlignment="Right"
-                                 Text="{Binding SprintLengthText, UpdateSourceTrigger=PropertyChanged}"
-                                 ToolTip="スプリント 1 つの日数（2 週間なら 14）" />
-                        <TextBlock Grid.Column="4" Text="日" VerticalAlignment="Center" Margin="6,0,0,0" />
-                    </Grid>
-
-                    <TextBlock Margin="0,10,0,0" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="{Binding SprintStatus}" />
-                </StackPanel>
-            </Border>
-        </Popup>
 
         <!-- 差し込み挿入パネル -->
         <Popup x:Name="InsertPopup" StaysOpen="False" AllowsTransparency="True" Focusable="True"

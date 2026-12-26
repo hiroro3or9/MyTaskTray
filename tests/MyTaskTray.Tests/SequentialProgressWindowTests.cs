@@ -37,6 +37,7 @@ public sealed class SequentialProgressWindowTests
                         Source = new Uri("/MyTaskTray;component/Themes/Controls.xaml", UriKind.Relative),
                     });
                     CheckRichEditor();
+                    CheckSettingsPages();
                     using (var sequence = new SequenceWindow(new() { Text = "{seq}", SequenceValue = 7, SequenceStep = -2 }))
                     {
                         Layout(sequence);
@@ -188,6 +189,79 @@ public sealed class SequentialProgressWindowTests
             }
             finally { app.Shutdown(); }
         });
+    }
+
+    private static void CheckSettingsPages()
+    {
+        var window = new SettingsWindow(new Models.AppSettings
+        {
+            Items = [new() { Id = "item", Name = "項目", Text = "本文" }],
+        });
+        var vm = (ViewModels.SettingsViewModel)window.DataContext;
+        try
+        {
+            // 検索欄や名前欄で Enter を押しただけで、保存して閉じない
+            Assert.DoesNotContain(LogicalDescendants<Button>(window), button => button.IsDefault);
+            Assert.Equal(Visibility.Visible, window.ItemsView.Visibility);
+            Assert.Equal(Visibility.Collapsed, window.AppPages.Visibility);
+
+            window.ViewTabs.SelectedIndex = 1;
+            Assert.Equal(Visibility.Collapsed, window.ItemsView.Visibility);
+            Assert.Equal(Visibility.Visible, window.AppPages.Visibility);
+
+            // 左の一覧と、開くページの対応
+            (AppSettingsPage Page, FrameworkElement Content)[] pages =
+            [
+                (AppSettingsPage.General, window.AppPages.GeneralPage),
+                (AppSettingsPage.HotKeys, window.AppPages.HotKeyPage),
+                (AppSettingsPage.MenuActions, window.AppPages.MenuActionsPage),
+                (AppSettingsPage.Clipboard, window.AppPages.ClipboardPage),
+                (AppSettingsPage.Features, window.AppPages.FeaturesPage),
+                (AppSettingsPage.Values, window.AppPages.ValuesPage),
+            ];
+            Assert.Equal(pages.Length, window.AppPages.Nav.Items.Count);
+            foreach (var (page, content) in pages)
+            {
+                window.AppPages.ShowPage(page);
+                Assert.Equal(page, window.AppPages.CurrentPage);
+                Assert.Same(content, Assert.Single(pages, p => p.Content.Visibility == Visibility.Visible).Content);
+            }
+
+            // ページを移っても、保存前の入力は残る
+            var root = (FrameworkElement)window.Content;
+            root.Measure(new Size(980, 800));
+            root.Arrange(new Rect(0, 0, 980, 800));
+            root.UpdateLayout();
+            Assert.False(vm.IsDirty);
+            window.AppPages.HotKeyBox.Text = "Ctrl+Alt+V";
+            window.AppPages.ShowPage(AppSettingsPage.General);
+            window.ViewTabs.SelectedIndex = 0;
+            Assert.Equal("Ctrl+Alt+V", vm.MenuHotKey);
+            Assert.True(vm.IsDirty);
+
+            window.OpenRepeatSettings();
+            Assert.Equal(1, window.ViewTabs.SelectedIndex);
+            Assert.Equal(AppSettingsPage.Features, window.AppPages.CurrentPage);
+
+            // トレイから追加した項目は、項目の一覧に戻って見せる
+            window.AddItem(new() { Id = "added", Name = "追加" });
+            Assert.Equal(0, window.ViewTabs.SelectedIndex);
+            Assert.Equal("added", vm.SelectedItem?.Id);
+        }
+        finally
+        {
+            vm.MarkSaved();
+            window.Close();
+        }
+    }
+
+    private static IEnumerable<T> LogicalDescendants<T>(DependencyObject node) where T : DependencyObject
+    {
+        foreach (DependencyObject child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+        {
+            if (child is T match) yield return match;
+            foreach (T descendant in LogicalDescendants<T>(child)) yield return descendant;
+        }
     }
 
     private static void CheckRichEditor()

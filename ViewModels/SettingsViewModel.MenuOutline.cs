@@ -204,11 +204,15 @@ namespace MyTaskTray.ViewModels
                         : FindCategoryByName(name);
                 if (target is null)
                 {
-                    target = new ClipCategory
+                    if (!_retiredCategories.Remove(name, out target))
                     {
-                        Id = ClipCategory.NewId(),
-                        Name = name,
-                    };
+                        target = new ClipCategory
+                        {
+                            Id = ClipCategory.NewId(),
+                            Name = name,
+                        };
+                    }
+
                     _categories.Add(target);
                 }
             }
@@ -253,6 +257,11 @@ namespace MyTaskTray.ViewModels
             HashSet<string> used = [.. Items
                 .Select(item => item.CategoryId)
                 .Where(id => id.Length > 0)];
+            foreach (ClipCategory unused in _categories.Where(category => !used.Contains(category.Id)))
+            {
+                _retiredCategories[unused.Name] = unused;
+            }
+
             _categories.RemoveAll(category => !used.Contains(category.Id));
             _collapsedCategories.RemoveWhere(entry => !used.Contains(entry.CategoryId));
         }

@@ -51,6 +51,60 @@ public sealed class SettingsViewModelDirtyTrackingTests
         });
     }
 
+    [Fact]
+    public void RetypingCategoryNameKeepsAppearanceOfSoleMemberCategory()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = CreateViewModelWithCategory();
+            ClipItem item = viewModel.SelectedItem!;
+
+            // 配置先の欄で 1 文字足して、元に戻す
+            item.Category = "仕事あ";
+            item.Category = "仕事";
+
+            ClipCategory category = Assert.Single(viewModel.ToSettings("", "", null).Categories);
+            Assert.Equal("category-1", category.Id);
+            Assert.Equal("#4F8EF7", category.Color);
+            Assert.Equal("category-1", item.CategoryId);
+        });
+    }
+
+    [Fact]
+    public void RecreatingExplicitlyRemovedCategoryStartsWithoutAppearance()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = CreateViewModelWithCategory();
+            ClipItem item = viewModel.SelectedItem!;
+            viewModel.SelectedOutlineRow = viewModel.MenuOutline.Single(row => row.IsCategory);
+
+            viewModel.RemoveSelectedCategory();
+            item.Category = "仕事";
+
+            ClipCategory category = Assert.Single(viewModel.ToSettings("", "", null).Categories);
+            Assert.NotEqual("category-1", category.Id);
+            Assert.Empty(category.Color);
+        });
+    }
+
+    private static SettingsViewModel CreateViewModelWithCategory()
+        => new(new AppSettings
+        {
+            Categories = [new ClipCategory { Id = "category-1", Name = "仕事", Color = "#4F8EF7" }],
+            Items =
+            [
+                new ClipItem
+                {
+                    Id = "item-1",
+                    Name = "項目",
+                    Text = "本文",
+                    Category = "仕事",
+                    CategoryId = "category-1",
+                },
+            ],
+        });
+
     private static SettingsViewModel CreateViewModel(
         ClipboardMatchKind clipboardCondition = ClipboardMatchKind.Always)
         => new(new AppSettings
