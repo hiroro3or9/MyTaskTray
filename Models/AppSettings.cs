@@ -10,6 +10,7 @@ namespace MyTaskTray.Models
     {
         public const int CurrentVersion = 4;
 
+        public string SequentialHotKey { get; set; } = "";
         public string SplitHotKey { get; set; } = "";
         public string JoinHotKey { get; set; } = "";
         public bool RestoreSplitClipboard { get; set; } = true;
@@ -175,6 +176,7 @@ namespace MyTaskTray.Models
         public AppSettings Clone() => new()
         {
             Version = Version,
+            SequentialHotKey = SequentialHotKey,
             SplitHotKey = SplitHotKey,
             JoinHotKey = JoinHotKey,
             RestoreSplitClipboard = RestoreSplitClipboard,

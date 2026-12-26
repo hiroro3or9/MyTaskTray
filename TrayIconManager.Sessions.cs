@@ -151,6 +151,17 @@ namespace MyTaskTray
             items.Add(new ToolStripSeparator());
         }
 
+        /// <summary>
+        /// ホットキーから収集を始める。実行中にもう一度押しても、
+        /// 集めた内容を失わないよう終了や切り替えはせず、通知だけを出す。
+        /// </summary>
+        private void StartSequentialFromHotKey()
+        {
+            // Swap コピーは作業セッションとして数えられないため、ここで重なりを避ける。
+            if (_disposed || _swapCopyRunning) return;
+            StartSequentialCopyPaste();
+        }
+
         private bool StartSequentialCopyPaste(PastePlan? plan = null)
         {
             if (_actionSessions.HasActiveSession)

@@ -153,6 +153,9 @@ public sealed class SwapCopySettingsTests
             vm.RestorePaletteClipboard = false;
             Assert.True(vm.IsDirty);
             vm.MarkSaved();
+            vm.SequentialHotKey = "Ctrl+Alt+C";
+            Assert.True(vm.IsDirty);
+            vm.MarkSaved();
             vm.SplitHotKey = "Ctrl+Alt+S";
             Assert.True(vm.IsDirty);
             vm.MarkSaved();
@@ -176,6 +179,8 @@ public sealed class SwapCopySettingsTests
             Assert.Equal(vm.PaletteHotKey, saved.PaletteHotKey);
             Assert.True(saved.PaletteCenter && saved.PaletteCopyOnEnter);
             Assert.False(saved.ShowPalette || saved.RestorePaletteClipboard);
+            Assert.Equal(vm.SequentialHotKey, saved.SequentialHotKey);
+            Assert.Equal(vm.SequentialHotKey, saved.Clone().SequentialHotKey);
             Assert.Equal(vm.SplitHotKey, saved.SplitHotKey);
             Assert.Equal(vm.JoinHotKey, saved.JoinHotKey);
             Assert.False(saved.RestoreSplitClipboard);

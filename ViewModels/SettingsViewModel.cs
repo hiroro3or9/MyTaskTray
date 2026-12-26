@@ -158,6 +158,7 @@ namespace MyTaskTray.ViewModels
             SettingsStructure.ApplyLayoutOrder(settings);
 
             Version = settings.Version;
+            _sequentialHotKey = settings.SequentialHotKey ?? "";
             _split = settings.SplitHotKey ?? "";
             _join = settings.JoinHotKey ?? "";
             _restore = settings.RestoreSplitClipboard;
@@ -289,6 +290,8 @@ namespace MyTaskTray.ViewModels
                     () => SwapCopyHotKey, value => SwapCopyHotKey = value),
                 new("選択文字列のその場変換", "選択範囲を確認して変換します",
                     () => SelectionHotKey, value => SelectionHotKey = value),
+                new("連続コピー＆ペースト", "コピーの収集を始めます。Ctrl+V を押すたびに順番に貼り付けます",
+                    () => SequentialHotKey, value => SequentialHotKey = value),
                 new("分割して貼り付け", "表や文字列を分割して順番に送ります",
                     () => SplitHotKey, value => SplitHotKey = value),
                 new("まとめる", "収集した一覧やコピーした行を結合します",
@@ -322,6 +325,8 @@ namespace MyTaskTray.ViewModels
 
         public int Version { get; }
 
+        private string _sequentialHotKey;
+        public string SequentialHotKey { get => _sequentialHotKey; set => SetHotKey(ref _sequentialHotKey, value); }
         private string _split, _join;
         private bool _restore;
         private bool _restoreForm;
