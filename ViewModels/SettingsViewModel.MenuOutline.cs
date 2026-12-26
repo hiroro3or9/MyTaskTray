@@ -660,6 +660,15 @@ namespace MyTaskTray.ViewModels
                 OnPropertyChanged(nameof(SelectedOutlineRow));
             }
 
+            RefreshOutlineSelectionState();
+        }
+
+        /// <summary>
+        /// 選択行から決まる表示をまとめて更新する。必ず選択行を差し替えた後に呼ぶ。
+        /// 漏れると、カテゴリと項目の編集欄が重なって表示される。
+        /// </summary>
+        private void RefreshOutlineSelectionState()
+        {
             OnPropertyChanged(nameof(CanDelete));
             RefreshReorderState();
             OnPropertyChanged(nameof(CanAddSeparator));
@@ -769,6 +778,7 @@ namespace MyTaskTray.ViewModels
 
             _selectedOutlineRow = row;
             OnPropertyChanged(nameof(SelectedOutlineRow));
+            RefreshOutlineSelectionState();
         }
 
         private void SelectCategory(MenuOutlineSection section, string categoryId)
