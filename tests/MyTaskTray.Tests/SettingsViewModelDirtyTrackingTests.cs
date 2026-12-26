@@ -170,6 +170,37 @@ public sealed class SettingsViewModelDirtyTrackingTests
         });
     }
 
+    /// <summary>画面は最後の通知時点の値を表示し続けるため、通知の時点で値が正しいことを確かめる。</summary>
+    [Fact]
+    public void AddingItemWhileCategoryIsSelectedSwitchesEditor()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = CreateViewModelWithCategory();
+            viewModel.SelectedOutlineRow = viewModel.MenuOutline.Single(row => row.IsCategory);
+            bool categoryShown = viewModel.IsCategoryEditable;
+            bool itemShown = viewModel.IsItemEditable;
+            Assert.Equal((true, false), (categoryShown, itemShown));
+            viewModel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SettingsViewModel.IsCategoryEditable))
+                {
+                    categoryShown = viewModel.IsCategoryEditable;
+                }
+                else if (e.PropertyName == nameof(SettingsViewModel.IsItemEditable))
+                {
+                    itemShown = viewModel.IsItemEditable;
+                }
+            };
+
+            ClipItem added = new() { Name = "新しい項目", Category = "仕事", CategoryId = "category-1" };
+            viewModel.Items.Add(added);
+            viewModel.SelectedItem = added;
+
+            Assert.Equal((false, true), (categoryShown, itemShown));
+        });
+    }
+
     [Fact]
     public void CategoryNameFollowsTypingButNeverMergesByItself()
     {

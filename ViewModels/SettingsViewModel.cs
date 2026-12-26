@@ -784,17 +784,7 @@ namespace MyTaskTray.ViewModels
                     ? value.Category
                     : string.Empty;
 
-                OnPropertyChanged(nameof(CanAddSeparator));
-                OnPropertyChanged(nameof(CanDelete));
-                RefreshReorderState();
-                OnPropertyChanged(nameof(IsCategoryEditable));
-                OnPropertyChanged(nameof(ShowEditorHint));
-                OnPropertyChanged(nameof(EditorHint));
-                OnPropertyChanged(nameof(SelectedCategoryItemCount));
-                OnPropertyChanged(nameof(SelectedCategoryLocation));
-                OnPropertyChanged(nameof(SelectedCategoryColor));
-                OnPropertyChanged(nameof(SelectedCategoryIcon));
-                OnPropertyChanged(nameof(HasSelectedCategoryAppearance));
+                RefreshOutlineSelectionState();
             }
         }
 
