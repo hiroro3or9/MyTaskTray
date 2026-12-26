@@ -87,6 +87,16 @@ namespace MyTaskTray
             // プレビューのたびに読むと入力 1 文字ごとにクリップボードを開いてしまうため、ここでだけ読む
             Activated += (_, _) => _vm.RefreshClipboard();
 
+            // 本文を書き換えたら、前の本文についての知らせは当てはまらない
+            TextBox_Content.TextChanged += (_, _) =>
+            {
+                PreviewNotice.Clear();
+                FieldsNotice.Clear();
+            };
+
+            // 条件の種類を変えると正規表現の欄は隠れるため、その誤りも取り下げる
+            ClipboardConditionBox.SelectionChanged += (_, _) => FieldError.Unmark(ClipboardPatternBox);
+
             Closed += (_, _) =>
             {
                 _previewTimer.Stop();
@@ -207,11 +217,11 @@ namespace MyTaskTray
                 return;
             }
 
-            MessageBoxResult answer = MessageBox.Show(
+            MessageBoxResult answer = ConfirmWindow.Ask(this,
                 "保存していない変更があります。保存して閉じますか？",
                 "MyTaskTray",
                 MessageBoxButton.YesNoCancel,
-                MessageBoxImage.Question);
+                MessageBoxResult.Yes);
 
             switch (answer)
             {

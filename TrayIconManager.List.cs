@@ -50,7 +50,7 @@ public sealed partial class TrayIconManager
                     return false;
                 if (!WorkflowClipboard.Matches(sequence, ClipboardService.GetSequenceNumber()))
                 {
-                    MessageBox.Show(_listWindow, "別のコピーを検出しました。上書きを避けるため、閉じてからやり直してください。");
+                    _listWindow.Notice.ShowError("別のコピーを検出しました。上書きを避けるため、閉じてからやり直してください。");
                     return false;
                 }
                 if (text != null)
@@ -60,7 +60,7 @@ public sealed partial class TrayIconManager
                         RecordUsage("tool:" + TrayActionIds.Join);
                         return true;
                     }
-                    MessageBox.Show(_listWindow, "コピーできませんでした。クリップボードを確認してください。");
+                    _listWindow.Notice.ShowError("コピーできませんでした。他のアプリがクリップボードを使用中の可能性があります。もう一度押すとやり直せます。");
                     return false;
                 }
 
@@ -69,9 +69,9 @@ public sealed partial class TrayIconManager
                 {
                     string? error = ClipboardService.CaptureFormats(out var formats, out bool incomplete);
                     if (error == null && !incomplete) original = formats;
-                    else if (MessageBox.Show(_listWindow, (error ?? "復元できない形式があります。")
+                    else if (ConfirmWindow.Ask(_listWindow, (error ?? "復元できない形式があります。")
                         + " 復元せずに続けますか？", "分割して貼り付け", MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+                        MessageBoxResult.No) != MessageBoxResult.Yes) return false;
                 }
                 if (!_actionSessions.Complete(id, _listWindow)) return false;
                 if (StartSequentialCopyPaste(new(values, new(sequence, original), tab))) return true;

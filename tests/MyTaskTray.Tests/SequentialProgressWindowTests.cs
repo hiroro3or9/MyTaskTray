@@ -38,6 +38,7 @@ public sealed class SequentialProgressWindowTests
                     });
                     CheckRichEditor();
                     CheckSettingsPages();
+                    InlineMessageChecks.Run();
                     using (var sequence = new SequenceWindow(new() { Text = "{seq}", SequenceValue = 7, SequenceStep = -2 }))
                     {
                         Layout(sequence);
@@ -85,7 +86,8 @@ public sealed class SequentialProgressWindowTests
                     form.Build(fields);
                     fields.Measure(new Size(400, 600));
                     fields.Arrange(new Rect(0, 0, 400, 600));
-                    Assert.Equal(10, fields.Children.Count);
+                    // 5 欄それぞれに、見出し・入力欄・その下の誤り
+                    Assert.Equal(15, fields.Children.Count);
                     using (var variables = new VariablesWindow([], new() { ["部署"] = "開発" }))
                     {
                         Layout(variables);

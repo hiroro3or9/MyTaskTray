@@ -21,12 +21,15 @@ namespace MyTaskTray
             _instanceMutex = new Mutex(true, MutexName, out bool isFirstInstance);
             if (!isFirstInstance)
             {
-                System.Windows.MessageBox.Show(
-                    "MyTaskTray はすでに起動しています。タスクトレイのアイコンをご確認ください。",
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-                Shutdown();
+                // 通知を出しているあいだに元の MyTaskTray が終了しても、次の起動を妨げない
+                _instanceMutex.Dispose();
+                _instanceMutex = null;
+
+                Services.ThemeManager.Initialize();
+                ToastWindow toast = ToastWindow.Create("MyTaskTray はすでに起動しています",
+                    "タスクトレイのアイコンをご確認ください。", TimeSpan.FromSeconds(5));
+                toast.Closed += (_, _) => Shutdown();
+                ToastWindow.Open(toast);
                 return;
             }
 

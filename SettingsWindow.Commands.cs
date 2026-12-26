@@ -19,32 +19,30 @@ namespace MyTaskTray
     {
         private void OnCopyPreview(object sender, RoutedEventArgs e)
         {
+            PreviewNotice.Clear();
             if (_vm.SelectedItem is { } selected &&
                 VariableValues.Read(selected, _vm.FixedVariables) is { Missing.Count: > 0 })
             {
-                MessageBox.Show(this, "未登録の変数があります。検索パレットで入力してからコピーしてください。");
+                PreviewNotice.ShowInfo("未登録の変数があります。検索パレットで入力してからコピーしてください。");
                 return;
             }
             if (_vm.SelectedItem is { UseForms: true })
             {
-                MessageBox.Show(this, "穴埋め式テンプレートは保存後にトレイまたは検索パレットから入力してください。");
+                PreviewNotice.ShowInfo("穴埋め式テンプレートは保存後にトレイまたは検索パレットから入力してください。");
                 return;
             }
             if (_vm.SelectedItem is { UsesInputs: true })
             {
-                MessageBox.Show(
+                PreviewNotice.ShowInfo(
                     "{input:名前} を含む項目は、トレイメニューから選んでコピー操作を行うと完成します。\n"
-                        + "正規表現で絞り込む場合は {input:名前:/正規表現/} と書けます。",
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                        + "正規表現で絞り込む場合は {input:名前:/正規表現/} と書けます。");
                 return;
             }
 
             string value = _vm.BuildPreview(out var rich);
             if (_vm.SelectedItem?.IsRichTemplate == true && rich == null)
             {
-                MessageBox.Show(this, RichTemplate.Error);
+                PreviewNotice.ShowError(RichTemplate.Error);
                 return;
             }
             if (rich == null && string.IsNullOrEmpty(value))
@@ -53,21 +51,32 @@ namespace MyTaskTray
             }
 
             // プレビューは既に形式ごとの後処理を通してあるので、ここでは載せ方だけを合わせる
-            bool copied = rich != null
-                ? ClipboardService.RestoreRegistered(rich.Payload, new System.Windows.Interop.WindowInteropHelper(this).Handle)
-                : ClipboardService.TryCopy(value, _vm.SelectedItem?.Format ?? ClipFormat.Plain);
-            if (copied)
+            ClipFormat format = _vm.SelectedItem?.Format ?? ClipFormat.Plain;
+            CopyOrOfferRetry(
+                () => rich != null
+                    ? ClipboardService.RestoreRegistered(rich.Payload, Handle)
+                    : ClipboardService.TryCopy(value, format),
+                "コピーしました",
+                TemplateEngine.ToSingleLine(value, 120));
+        }
+
+        private IntPtr Handle => new System.Windows.Interop.WindowInteropHelper(this).Handle;
+
+        /// <summary>
+        /// コピーして結果を通知する。失敗の多くは他のアプリが一瞬つかんでいるだけなので、
+        /// 同じ内容をそのまま送り直せるようにする。
+        /// </summary>
+        private void CopyOrOfferRetry(Func<bool> copy, string title, string body)
+        {
+            if (copy())
             {
-                ToastWindow.ShowToast("コピーしました", TemplateEngine.ToSingleLine(value, 120));
+                ToastWindow.ShowToast(title, body);
+                return;
             }
-            else
-            {
-                MessageBox.Show(
-                    "クリップボードにコピーできませんでした。他のアプリが使用中の可能性があります。",
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-            }
+
+            // 設定画面を閉じたあとは、クリップボードへ書き込むためのウィンドウがない
+            Action? retry = Handle == IntPtr.Zero ? null : () => CopyOrOfferRetry(copy, title, body);
+            ToastWindow.ShowFailure("コピーできませんでした", "他のアプリがクリップボードを使用中の可能性があります。", retry);
         }
 
         // ==================================================================
@@ -87,20 +96,28 @@ namespace MyTaskTray
             Close();
         }
 
-        /// <summary>開いたばかりの折りたたみの中の欄へ移り、すぐ下の説明まで見える位置に出す。</summary>
-        private void FocusEditorField(TextBox box)
+        /// <summary>
+        /// 開いたばかりの折りたたみの中の欄へ移り、すぐ下の理由まで見える位置に出す。
+        /// 欄を赤くするのは、選んだ項目の内容が欄に入ってからにする。先に付けると、その書き換えで消えてしまう。
+        /// </summary>
+        private void FocusEditorField(Control field, Action mark)
             => Dispatcher.BeginInvoke(
                 new Action(() =>
                 {
-                    box.Focus();
-                    box.SelectAll();
-                    box.BringIntoView(new Rect(0, 0, box.ActualWidth, box.ActualHeight + 60));
+                    mark();
+                    field.Focus();
+
+                    // 本文はまるごと選ぶと、続けて打った 1 文字で全部消えてしまう
+                    if (field is TextBox { AcceptsReturn: false } box) box.SelectAll();
+                    field.BringIntoView(new Rect(0, 0, field.ActualWidth, field.ActualHeight + 110));
                 }),
                 DispatcherPriority.Input);
 
         private bool TrySave()
         {
-            // 理由は欄の下に出ているため、ダイアログは重ねずに直す欄へ移る
+            Notice.Clear();
+
+            // 誤りの理由は欄の下に出すため、ダイアログは重ねずに直す欄へ移る
             if (_vm.HasHotKeyErrors)
             {
                 ShowView(appSettings: true);
@@ -110,14 +127,8 @@ namespace MyTaskTray
 
             if (!_vm.TryGetSprintSchedule(out SprintSchedule? validatedSprint, out string sprintError))
             {
-                MessageBox.Show(
-                    "スプリントの設定を保存できません。\n" + sprintError,
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-
                 ShowView(appSettings: true);
-                AppPages.FocusSprintAnchor();
+                AppPages.FocusSprintError(sprintError);
                 return false;
             }
 
@@ -127,16 +138,15 @@ namespace MyTaskTray
                 catch (FormatException error)
                 {
                     ShowItem(item);
-                    MessageBox.Show(this, error.Message);
+                    FocusEditorField(TextBox_Content, () => ContentError.Show(error.Message));
                     return false;
                 }
             }
             if (!TextExpansionMatcher.TryValidate(_vm.Items, out ClipItem? expansionItem, out string expansionError))
             {
-                MessageBox.Show(expansionError, "自動展開の設定を保存できません", MessageBoxButton.OK, MessageBoxImage.Warning);
                 ShowItem(expansionItem);
                 TextExpansionExpander.IsExpanded = true;
-                FocusEditorField(ExpansionTriggerBox);
+                FocusEditorField(ExpansionTriggerBox, () => TriggerError.Show(expansionError));
                 return false;
             }
 
@@ -146,19 +156,13 @@ namespace MyTaskTray
                 // どちらの入力欄を直せばよいかを見分けてから案内する
                 bool appProblem = invalidItem is not null
                     && !AppContextMatcher.TryValidateTitlePattern(invalidItem.AppTitlePattern, out _);
+                Control field = appProblem ? AppTitleBox
+                    : invalidItem?.IsRegexCondition == true ? ClipboardPatternBox : ClipboardConditionBox;
 
-                MessageBox.Show(
-                    (appProblem
-                            ? "「表示する条件」の前面のアプリを保存できません。\n"
-                            : "「表示する条件」のクリップボードの内容を保存できません。\n")
-                        + conditionError,
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-
+                // 理由は、もともと欄の下にある説明が同じ文で伝えている
                 ShowItem(invalidItem);
                 ConditionExpander.IsExpanded = true;
-                FocusEditorField(appProblem ? AppTitleBox : ClipboardPatternBox);
+                FocusEditorField(field, () => FieldError.Mark(field, conditionError));
                 return false;
             }
 
@@ -175,8 +179,8 @@ namespace MyTaskTray
                 try { new WorkSetEngine(set, settings).Validate(); }
                 catch (FormatException error)
                 {
-                    MessageBox.Show(this, set.Name + "　" + error.Message);
                     ShowAppPage(AppSettingsPage.Features);
+                    Notice.ShowError($"作業セット「{set.Name}」を確認してください。{error.Message}");
                     return false;
                 }
             }
@@ -200,11 +204,7 @@ namespace MyTaskTray
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    "設定を保存できませんでした。\n" + ex.Message,
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                Notice.ShowError("設定を保存できませんでした。変更した内容はこの画面に残っています。\n" + ex.Message);
                 return false;
             }
         }

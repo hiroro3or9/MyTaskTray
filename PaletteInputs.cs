@@ -30,6 +30,9 @@ internal static class PaletteInputs
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         DockPanel.SetDock(buttons, Dock.Bottom);
         panel.Children.Add(buttons);
+        var notice = new NoticeBar { Margin = new Thickness(0, 10, 0, 0) };
+        DockPanel.SetDock(notice, Dock.Bottom);
+        panel.Children.Add(notice);
         panel.Children.Add(new ScrollViewer { Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var window = new Window
         {
@@ -57,6 +60,7 @@ internal static class PaletteInputs
         }
         Dictionary<string, Func<string>> choices = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<InputCaptureDefinition, TextBox> inputs = [];
+        Dictionary<InputCaptureDefinition, FieldError> inputErrors = [];
         foreach (var choice in definitions)
         {
             string Resolve(string option) => TemplateEngine.ResolveChoiceOption(option, now, item.SequenceValue, values);
@@ -92,31 +96,35 @@ internal static class PaletteInputs
             var box = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 36 };
             inputs.Add(input, box);
             fields.Children.Add(box);
+            inputErrors.Add(input, new FieldError { Target = box });
+            fields.Children.Add(inputErrors[input]);
         }
 
         buttons.Children.Add(new Button { Content = "キャンセル", IsCancel = true });
         var confirm = new Button { Content = owner == null ? "コピー" : "結果を確認", Style = (Style)window.FindResource("AccentButton"), Margin = new Thickness(8, 8, 0, 8) };
         buttons.Children.Add(confirm);
         using var capture = item.UseForms && inputs.Count > 0
-            ? new FormCapture(window, buttons, inputs, confirm) : null;
+            ? new FormCapture(notice, buttons, inputs, confirm) : null;
         PaletteOutput? output = null;
         confirm.Click += (_, _) =>
         {
-            if (!confirm.IsEnabled || !form.Validate(window)) return;
+            if (!confirm.IsEnabled) return;
+            notice.Clear();
+            if (!form.Validate()) return;
             if (item.UseForms) values = values with { Fields = form.Answers };
             foreach (var (definition, box) in inputs)
             {
                 var value = box.Text.Trim();
                 if (value.Length == 0 || definition.Patterns.Any(p => !TemplateEngine.TryExtractByRegex(value, p, out _)))
                 {
-                    MessageBox.Show(window, $"「{definition.Name}」に条件を満たす値を入力してください。");
-                    box.Focus();
+                    inputErrors[definition].ShowAndFocus($"「{definition.Name}」に条件を満たす値を入力してください。");
                     return;
                 }
             }
             if (variables?.Expired == true)
             {
-                MessageBox.Show(window, "一時メモリが失効しました。もう一度入力してください。");
+                // この画面は閉じるため、画面の外に出す
+                ToastWindow.ShowFailure("一時メモリが失効しました", "もう一度入力してください。");
                 window.DialogResult = false;
                 return;
             }
@@ -134,10 +142,10 @@ internal static class PaletteInputs
             }
             catch (FormatException)
             {
-                MessageBox.Show(window, "入力欄の定義と計算式を確認してください。");
+                notice.ShowError("入力欄の定義と計算式を確認してください。");
                 return;
             }
-            if (!result.CanExecute) { MessageBox.Show(window, result.Error); return; }
+            if (!result.CanExecute) { notice.ShowError(result.Error); return; }
             output = result with
             {
                 CapturedSequence = capture?.Sequence,

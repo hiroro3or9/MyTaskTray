@@ -160,6 +160,10 @@
                         <Trigger Property="IsReadOnly" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Preview.Bg}" />
                         </Trigger>
+                        <!-- 誤りのある欄にはフォーカスを移すため、フォーカス時の色より後に書いて優先させる -->
+                        <Trigger Property="local:FieldError.IsInvalid" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -262,6 +266,9 @@
                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}" />
                             <Setter TargetName="DropDownToggle" Property="Opacity" Value="0.6" />
                         </Trigger>
+                        <Trigger Property="local:FieldError.IsInvalid" Value="True">
+                            <Setter TargetName="DropDownToggle" Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -300,6 +307,15 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- 日付欄の見た目は OS 既定のまま、誤りの枠だけほかの入力欄にそろえる -->
+    <Style TargetType="DatePicker">
+        <Style.Triggers>
+            <Trigger Property="local:FieldError.IsInvalid" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Expander のヘッダーも OS 既定色ではなくアプリの文字色を継承させる。 -->

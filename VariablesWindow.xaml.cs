@@ -70,6 +70,7 @@ public partial class VariablesWindow : Window, IDisposable
     private void NewEntry(object sender, RoutedEventArgs e)
     {
         Rows.SelectedIndex = -1;
+        KeyError.Clear();
         KeyBox.Clear();
         ValueBox.Clear();
         Duration.SelectedIndex = 0;
@@ -79,6 +80,8 @@ public partial class VariablesWindow : Window, IDisposable
     private void SelectEntry(object sender, SelectionChangedEventArgs e)
     {
         Delete.IsEnabled = Selected != null;
+        KeyError.Clear();
+        Notice.Clear();
         KeyBox.Text = Selected ?? "";
         ValueBox.Text = Selected is { } name ? Values().GetValueOrDefault(name)?.Text ?? "" : "";
         ((ComboBoxItem)Duration.Items[4]).IsEnabled = Selected != null;
@@ -87,8 +90,9 @@ public partial class VariablesWindow : Window, IDisposable
 
     private void ReadClipboard(object sender, RoutedEventArgs e)
     {
+        Notice.Clear();
         if (ClipboardService.TryReadForCapture(out var text) == ClipboardReadResult.Text) ValueBox.Text = text;
-        else MessageBox.Show(this, "文字列がないか、コピー元が保存を制限しています。");
+        else Notice.ShowError("コピー内容を取得できませんでした。文字列がないか、コピー元が保存を制限しています。");
     }
 
     private List<ClipItem> References(string name) => _items.Where(i =>
@@ -97,8 +101,8 @@ public partial class VariablesWindow : Window, IDisposable
     private static string Impact(IEnumerable<ClipItem> items)
         => string.Join("\n", items.Select(i => "・" + i.DisplayName));
 
-    private bool Confirm(string message) => MessageBox.Show(this, message, Title, MessageBoxButton.YesNo,
-        MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+    private bool Confirm(string message) => ConfirmWindow.Ask(this, message, Title, MessageBoxButton.YesNo,
+        MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private void DeleteName(string name)
     {
@@ -131,9 +135,10 @@ public partial class VariablesWindow : Window, IDisposable
         bool keepExpiry = _fixed == null && old != null && Duration.SelectedIndex == 4;
         var duration = (MemoryDuration)Duration.SelectedIndex;
         List<ClipItem> rename = [];
+        Notice.Clear();
         if (!TemporaryMemory.ValidName(name))
         {
-            MessageBox.Show(this, "名前を入力してください。改行、波括弧、縦棒、コロンは使えません。");
+            KeyError.ShowAndFocus("名前を入力してください。改行、波括弧、縦棒、コロンは使えません。");
             return;
         }
         if (Values().ContainsKey(name) && !Confirm($"「{name}」を上書きしますか？")) return;
@@ -142,8 +147,8 @@ public partial class VariablesWindow : Window, IDisposable
             var refs = References(old);
             if (refs.Count > 0)
             {
-                var answer = MessageBox.Show(this, $"「{old}」を「{name}」に改名し、次の参照も変更しますか？\n" +
-                    Impact(refs), Title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+                var answer = ConfirmWindow.Ask(this, $"「{old}」を「{name}」に改名し、次の参照も変更しますか？\n" +
+                    Impact(refs), Title, MessageBoxButton.YesNoCancel, MessageBoxResult.Cancel);
                 if (answer == MessageBoxResult.Cancel) return;
                 if (answer == MessageBoxResult.Yes) rename = refs;
             }
@@ -152,8 +157,8 @@ public partial class VariablesWindow : Window, IDisposable
         {
             if (!TemporaryMemory.Current.Update(old!, name, value))
             {
-                MessageBox.Show(this, "編集中に期限が切れました。新しく登録してください。");
                 Refresh();
+                Notice.ShowError("編集中に期限が切れました。新しく登録してください。");
                 return;
             }
         }

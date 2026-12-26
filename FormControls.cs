@@ -8,7 +8,7 @@ namespace MyTaskTray;
 
 internal sealed class FormControls(ClipItem item)
 {
-    private readonly List<(FormField Field, Control Control, Func<string> Read)> _rows = [];
+    private readonly List<(FormField Field, FieldError Error, Func<string> Read)> _rows = [];
 
     internal static Dictionary<string, string[]>? SelectBranches(Window owner, IReadOnlyList<ChoiceDefinition> definitions)
     {
@@ -55,8 +55,10 @@ internal sealed class FormControls(ClipItem item)
             panel.Children.Add(new TextBlock { Text = field.Name + suffix + hint, Margin = new Thickness(0, 8, 0, 4) });
             void Add(Control control, Func<string> read)
             {
+                var error = new FieldError { Target = control };
                 panel.Children.Add(control);
-                _rows.Add((field, control, read));
+                panel.Children.Add(error);
+                _rows.Add((field, error, read));
             }
             switch (field.Type)
             {
@@ -87,10 +89,13 @@ internal sealed class FormControls(ClipItem item)
     public Dictionary<string, string> Raw { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> Answers { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public bool Validate(Window owner)
+    /// <summary>入力を確かめる。直す欄はすべて示し、最初の 1 つへ移る。</summary>
+    public bool Validate()
     {
-        foreach (var (field, control, read) in _rows)
+        (FieldError Error, string Message)? first = null;
+        foreach (var (field, message, read) in _rows)
         {
+            message.Clear();
             try
             {
                 Raw[field.Name] = read();
@@ -98,12 +103,11 @@ internal sealed class FormControls(ClipItem item)
             }
             catch (FormatException error)
             {
-                MessageBox.Show(owner, error.Message);
-                control.BringIntoView();
-                control.Focus();
-                return false;
+                message.Show(error.Message);
+                first ??= (message, error.Message);
             }
         }
-        return true;
+        first?.Error.ShowAndFocus(first.Value.Message);
+        return first == null;
     }
 }

@@ -70,7 +70,7 @@ public partial class WorkSetRunWindow : Window, IDisposable
         {
             var buttons = new WrapPanel();
             Fields.Children.Add(buttons);
-            _capture = new FormCapture(this, buttons, _inputs, Build, n => _number = n);
+            _capture = new FormCapture(Notice, buttons, _inputs, Build, n => _number = n);
             Build.IsEnabledChanged += (_, _) =>
             {
                 if (_collection == null) Listen.IsEnabled = Single.IsEnabled = Build.IsEnabled;
@@ -93,6 +93,7 @@ public partial class WorkSetRunWindow : Window, IDisposable
     private void ToggleCollection(object sender, RoutedEventArgs e)
     {
         Reset();
+        Notice.Clear();
         if (_collection != null) { EndCollection(); return; }
         try
         {
@@ -109,7 +110,7 @@ public partial class WorkSetRunWindow : Window, IDisposable
         catch (Exception)
         {
             EndCollection();
-            MessageBox.Show(this, "収集を開始できませんでした。");
+            Notice.ShowError("収集を開始できませんでした。");
         }
     }
 
@@ -128,16 +129,19 @@ public partial class WorkSetRunWindow : Window, IDisposable
         if (ClipboardService.TryReadForCapture(out var text) != ClipboardReadResult.Text ||
             !WorkflowClipboard.Matches(number, ClipboardService.GetSequenceNumber()))
         {
-            if (manual) MessageBox.Show(this, "収集できる文字列がありません。");
+            if (manual) Notice.ShowError("収集できる文字列がありません。");
             else ToastWindow.ShowToast("収集を見送りました", "文字列がないか、コピー元が保存を制限しています。");
             return;
         }
         if (_collected.Count >= WorkflowList.MaxCount || _collected.Sum(v => v.Length) > WorkflowList.MaxLength - text.Length)
         {
             EndCollection();
-            MessageBox.Show(this, "収集上限を超えます。");
+            Notice.ShowError("収集上限を超えるため、最後のコピーは追加していません。");
+            // 別のアプリでコピーしている途中なので、この画面の表示だけでは気付けない
+            if (!manual) ToastWindow.ShowFailure("収集を終了しました", "収集上限を超えるため、最後のコピーは追加していません。");
             return;
         }
+        Notice.Clear();
         _number = number;
         _collected.Add(text);
         Captured.Items.Add(TemplateEngine.ToSingleLine(text, 55));
@@ -155,7 +159,8 @@ public partial class WorkSetRunWindow : Window, IDisposable
     private void Check(object sender, RoutedEventArgs e)
     {
         Reset();
-        if (!_form.Validate(this)) return;
+        Notice.Clear();
+        if (!_form.Validate()) return;
         try
         {
             var inputs = _inputs.ToDictionary(p => p.Key.Name, p => p.Value.Text.Trim(), StringComparer.OrdinalIgnoreCase);

@@ -42,9 +42,9 @@ public sealed partial class TrayIconManager
             var app = ForegroundWindowInfo.Capture(target.Window);
             string? error = ClipboardService.CaptureFormats(out var original, out bool incomplete, allowEmpty: true);
             bool restore = error == null && !incomplete;
-            if (!restore && MessageBox.Show((error ?? "復元できない形式があります。") +
+            if (!restore && ConfirmWindow.Ask(null, (error ?? "復元できない形式があります。") +
                 " 取消時も復元できません。続けますか？", "選択文字列のその場変換", MessageBoxButton.YesNo,
-                MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                MessageBoxResult.No) != MessageBoxResult.Yes) return;
             if (!Active()) return;
             WorkflowClipboard clipboard = new(before, restore ? original : null);
             run.Clipboard = clipboard;
@@ -96,8 +96,8 @@ public sealed partial class TrayIconManager
                 if (!valid || target != TextExpansionTarget.Capture() || InputInjector.ModifiersDown)
                 {
                     if (!clipboard.Current) { Stop("別のコピーを優先しました。"); return; }
-                    if (MessageBox.Show("元の選択範囲を確認できません。変換結果をコピーだけしますか？",
-                        "選択文字列のその場変換", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                    if (ConfirmWindow.Ask(null, "元の選択範囲を確認できません。変換結果をコピーだけしますか？",
+                        "選択文字列のその場変換", MessageBoxButton.YesNo,
                         MessageBoxResult.No) != MessageBoxResult.Yes) return;
                     copyOnly = true;
                 }

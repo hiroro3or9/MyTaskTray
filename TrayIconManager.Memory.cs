@@ -1,4 +1,3 @@
-using System.Windows;
 using MyTaskTray.Services;
 using MyTaskTray.Models;
 
@@ -83,9 +82,19 @@ public sealed partial class TrayIconManager
             window.ShowDialog();
             if (_disposed || !window.Changed) return;
             RecordUsage("tool:" + TrayActionIds.Memory);
+            SaveRenames();
+        }
+        finally { _actionSessions.Complete(TrayActionIds.Memory, window); }
+
+        // 保存できないと、項目は改名前の名前を指したままになる。画面はもう閉じているため、通知は閉じるまで残す
+        void SaveRenames()
+        {
+            if (_disposed) return;
+            const string title = "参照の改名を保存できませんでした";
             if (settings != _settings || _settingsWindow != null)
             {
-                MessageBox.Show("設定が変更されたため参照の改名を保存できませんでした。");
+                ToastWindow.ShowFailure(title, "設定が変更されたか、設定画面を開いています。一時メモリは更新済みです。"
+                    + "項目の本文で名前を直してください。", settings == _settings ? SaveRenames : null, stay: true);
                 return;
             }
             var edits = settings.Items.Join(items, a => a.Id, b => b.Id, (a,b) => (First:a, Second:b))
@@ -99,9 +108,8 @@ public sealed partial class TrayIconManager
             {
                 settings.WorkSets = originals;
                 foreach (var (item, text) in old) item.Text = text;
-                MessageBox.Show("一時メモリは更新しましたが、参照の改名を保存できませんでした。");
+                ToastWindow.ShowFailure(title, "一時メモリは更新済みです。設定ファイルを他のアプリが使用中の可能性があります。", SaveRenames, stay: true);
             }
         }
-        finally { _actionSessions.Complete(TrayActionIds.Memory, window); }
     }
 }

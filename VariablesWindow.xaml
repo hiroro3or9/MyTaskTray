@@ -1,5 +1,5 @@
 <Window x:Class="MyTaskTray.VariablesWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="700" Height="440" MinWidth="540" MinHeight="345"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:MyTaskTray" Width="700" Height="440" MinWidth="540" MinHeight="345"
         WindowStartupLocation="CenterScreen" FontFamily="Yu Gothic UI" FontSize="13"
         Background="{DynamicResource Brush.Window.Bg}" Foreground="{DynamicResource Brush.Text}">
     <DockPanel Margin="18">
@@ -11,6 +11,7 @@
             <Button Name="Submit" Content="登録・更新" Style="{StaticResource AccentButton}" Margin="12,0" Click="SaveEntry"/>
             <Button Content="閉じる" IsCancel="True"/>
         </WrapPanel>
+        <local:NoticeBar x:Name="Notice" DockPanel.Dock="Bottom" Margin="0,12,0,0"/>
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.3*"/></Grid.ColumnDefinitions>
             <ListBox Name="Rows" SelectionChanged="SelectEntry" Background="{DynamicResource Brush.Surface}"
@@ -18,7 +19,8 @@
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"/>
             <DockPanel Grid.Column="1" Margin="16,0,0,0">
                 <TextBlock DockPanel.Dock="Top" Text="名前"/>
-                <TextBox DockPanel.Dock="Top" Name="KeyBox" Margin="0,4,0,8"/>
+                <TextBox DockPanel.Dock="Top" Name="KeyBox" Margin="0,4,0,0"/>
+                <local:FieldError x:Name="KeyError" DockPanel.Dock="Top" Target="{x:Reference KeyBox}"/>
                 <WrapPanel Name="TemporaryOptions" DockPanel.Dock="Bottom" Margin="0,8,0,0">
                     <ComboBox Name="Duration" Width="130" SelectedIndex="0">
                         <ComboBoxItem Content="終了まで"/><ComboBoxItem Content="10 分"/>
@@ -27,7 +29,7 @@
                     </ComboBox>
                     <Button Content="コピー内容を取得" Margin="8,0,0,0" Click="ReadClipboard"/>
                 </WrapPanel>
-                <TextBlock DockPanel.Dock="Top" Text="値" Margin="0,0,0,4"/>
+                <TextBlock DockPanel.Dock="Top" Text="値" Margin="0,8,0,4"/>
                 <TextBox Name="ValueBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
             </DockPanel>
         </Grid>

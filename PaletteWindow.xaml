@@ -1,6 +1,6 @@
 <Window x:Class="MyTaskTray.PaletteWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:MyTaskTray"
         Title="検索パレット" Width="760" Height="464" MinWidth="510" MinHeight="340"
         FontFamily="Yu Gothic UI" FontSize="13" ShowInTaskbar="False"
         Background="{DynamicResource Brush.Window.Bg}" Foreground="{DynamicResource Brush.Text}"
@@ -17,6 +17,7 @@
             <Button Name="Copy" Click="Accept" Margin="8,0" Padding="10,5"/>
             <Button Name="Run" Style="{StaticResource AccentButton}" Click="Accept"/>
         </WrapPanel>
+        <local:NoticeBar x:Name="Notice" DockPanel.Dock="Bottom" Margin="0,10,0,0"/>
         <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
             <Button Name="Star" Click="Favorite" Padding="8,4"/>
             <Button Name="Edit" Content="編集  Ctrl+E" Click="EditEntry" Margin="6,0" Padding="8,4"/>

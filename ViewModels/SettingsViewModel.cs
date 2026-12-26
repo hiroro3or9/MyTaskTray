@@ -637,12 +637,7 @@ namespace MyTaskTray.ViewModels
                 return true;
             }
 
-            if (!DateTime.TryParseExact(
-                    _sprintAnchorText.Trim(),
-                    SprintDateFormat,
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.None,
-                    out DateTime anchor))
+            if (!TryParseSprintAnchor(out DateTime anchor))
             {
                 error = $"基準日は {SprintDateFormat} 形式（例 2026-04-06）で入力してください。";
                 return false;
@@ -663,6 +658,16 @@ namespace MyTaskTray.ViewModels
             sprint = new SprintSchedule(anchor, length);
             return true;
         }
+
+        private bool TryParseSprintAnchor(out DateTime anchor) => DateTime.TryParseExact(
+            _sprintAnchorText.Trim(),
+            SprintDateFormat,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out anchor);
+
+        /// <summary>基準日は正しく、直すのが長さの欄だけのときに true。</summary>
+        internal bool IsSprintLengthInvalid => TryParseSprintAnchor(out _) && !TryGetSprintSchedule(out _, out _);
 
         /// <summary>スプリント設定の入力欄の下に出す説明。いまのスプリントの期間か、誤りの内容。</summary>
         public string SprintStatus
