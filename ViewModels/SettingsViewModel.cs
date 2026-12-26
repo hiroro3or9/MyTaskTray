@@ -37,7 +37,6 @@ namespace MyTaskTray.ViewModels
             Id = action.Id;
             Name = action.Label;
             Description = action.ToolTip;
-            Group = action.GroupLabel;
             _isVisible = isVisible;
         }
 
@@ -46,8 +45,6 @@ namespace MyTaskTray.ViewModels
         public string Name { get; }
 
         public string Description { get; }
-
-        public string Group { get; }
 
         public bool IsVisible
         {
@@ -81,6 +78,14 @@ namespace MyTaskTray.ViewModels
         private readonly ICollectionView _itemsView;
         private readonly Dictionary<string, bool> _actionStates;
         private readonly List<ClipCategory> _categories;
+
+        // 項目がなくなって外れたカテゴリ。配置先の欄は 1 文字ごとに反映されるため、
+        // 名前を打ち直しただけでもいったん空になる。同じ名前に戻したとき、色とアイコンごと復元する。
+        // 「カテゴリを削除」で消したものは入れない。
+        private readonly Dictionary<string, ClipCategory> _retiredCategories = new(StringComparer.Ordinal);
+
+        // 項目がなくても残すカテゴリ。「＋ 追加」で作ったものと、読み込んだ時点で空だったもの。
+        private readonly HashSet<string> _keptCategoryIds;
         private readonly HashSet<(MenuOutlineSection Section, string CategoryId)> _collapsedCategories = [];
         private ForegroundApp _appContext;
 
@@ -178,6 +183,8 @@ namespace MyTaskTray.ViewModels
             _restoreSelection = settings.RestoreSelectionClipboard;
             _rules = SelectionTransforms.Normalize(settings.SelectionRules);
             _categories = [.. settings.Categories.Select(category => category.Clone())];
+            _keptCategoryIds = [.. _categories.Select(category => category.Id)
+                .Except(settings.Items.Select(item => item.CategoryId), StringComparer.Ordinal)];
             _appContext = appContext;
             _showCopyNotification = settings.ShowCopyNotification;
             _sequentialCaptureTrigger = settings.SequentialCaptureTrigger;
@@ -272,6 +279,33 @@ namespace MyTaskTray.ViewModels
                         + "常駐している他のアプリが自動で書き込んだ内容も入ります。"),
             ];
 
+            HotKeys =
+            [
+                new("トレイメニューを開く", "カーソルの位置にトレイメニューを表示します",
+                    () => MenuHotKey, value => MenuHotKey = value),
+                new("検索パレット", "項目や機能を検索して実行します",
+                    () => PaletteHotKey, value => PaletteHotKey = value),
+                new("Swap コピー", "選択している文字をコピーし、その場へ元のクリップボードの内容を貼り付けます",
+                    () => SwapCopyHotKey, value => SwapCopyHotKey = value),
+                new("選択文字列のその場変換", "選択範囲を確認して変換します",
+                    () => SelectionHotKey, value => SelectionHotKey = value),
+                new("分割して貼り付け", "表や文字列を分割して順番に送ります",
+                    () => SplitHotKey, value => SplitHotKey = value),
+                new("まとめる", "収集した一覧やコピーした行を結合します",
+                    () => JoinHotKey, value => JoinHotKey = value),
+                new("穴埋め式テンプレート", "穴埋め式の項目だけを検索します",
+                    () => FormHotKey, value => FormHotKey = value),
+                new("作業セット", "登録した作業セットを選択します",
+                    () => WorkSetHotKey, value => WorkSetHotKey = value),
+                new("一時メモリ", "作業中だけ使う値を登録・編集します",
+                    () => MemoryHotKey, value => MemoryHotKey = value),
+                new("例からルールを作成", "変換前と変換後からスマートアクションの候補を探します",
+                    () => ExampleHotKey, value => ExampleHotKey = value),
+                new("繰り返しコピーの設定を開く", "「機能ごとの設定」の繰り返しコピーを開きます",
+                    () => RepeatHotKey, value => RepeatHotKey = value),
+            ];
+            RefreshHotKeys();
+
             _itemsView = CollectionViewSource.GetDefaultView(Items);
             _itemsView.Filter = o => o is ClipItem item && MatchesFilter(item);
 
@@ -295,20 +329,20 @@ namespace MyTaskTray.ViewModels
         internal List<WorkSet> WorkSets { get; set; }
         private string _repeatHotKey, _repeatExcluded;
         private bool _repeatEnabled, _repeatKeysOnly;
-        public string RepeatHotKey { get => _repeatHotKey; set => SetWorkflowOption(ref _repeatHotKey, value); }
+        public string RepeatHotKey { get => _repeatHotKey; set => SetHotKey(ref _repeatHotKey, value); }
         public string RepeatExcludedApps { get => _repeatExcluded; set => SetWorkflowOption(ref _repeatExcluded, value); }
         public bool RepeatEnabled { get => _repeatEnabled; set => SetWorkflowOption(ref _repeatEnabled, value); }
         public bool RepeatKeysOnly { get => _repeatKeysOnly; set => SetWorkflowOption(ref _repeatKeysOnly, value); }
         private string _workSetHotKey;
         private bool _restoreWorkSet;
         public bool RestoreWorkSetClipboard { get => _restoreWorkSet; set => SetWorkflowOption(ref _restoreWorkSet, value); }
-        public string WorkSetHotKey { get => _workSetHotKey; set => SetWorkflowOption(ref _workSetHotKey, value); }
+        public string WorkSetHotKey { get => _workSetHotKey; set => SetHotKey(ref _workSetHotKey, value); }
         private string _exampleHotKey;
-        public string ExampleHotKey { get => _exampleHotKey; set => SetWorkflowOption(ref _exampleHotKey, value); }
+        public string ExampleHotKey { get => _exampleHotKey; set => SetHotKey(ref _exampleHotKey, value); }
         private string _formHotKey;
-        public string FormHotKey { get => _formHotKey; set => SetWorkflowOption(ref _formHotKey, value); }
+        public string FormHotKey { get => _formHotKey; set => SetHotKey(ref _formHotKey, value); }
         private string _memoryHotKey;
-        public string MemoryHotKey { get => _memoryHotKey; set => SetWorkflowOption(ref _memoryHotKey, value); }
+        public string MemoryHotKey { get => _memoryHotKey; set => SetHotKey(ref _memoryHotKey, value); }
         internal Dictionary<string, string> FixedVariables { get; }
         internal void TemplateOptionsEdited()
         {
@@ -320,7 +354,7 @@ namespace MyTaskTray.ViewModels
         private bool _restorePaletteClipboard;
         private bool _paletteCopyOnEnter;
         private bool _paletteCenter;
-        public string PaletteHotKey { get => _paletteHotKey; set => SetWorkflowOption(ref _paletteHotKey, value); }
+        public string PaletteHotKey { get => _paletteHotKey; set => SetHotKey(ref _paletteHotKey, value); }
         public bool ShowPalette { get => _showPalette; set => SetWorkflowOption(ref _showPalette, value); }
         public bool RestorePaletteClipboard { get => _restorePaletteClipboard; set => SetWorkflowOption(ref _restorePaletteClipboard, value); }
         public bool PaletteCopyOnEnter { get => _paletteCopyOnEnter; set => SetWorkflowOption(ref _paletteCopyOnEnter, value); }
@@ -329,11 +363,11 @@ namespace MyTaskTray.ViewModels
         private string _selection;
         private bool _restoreSelection;
         private List<SelectionRule> _rules;
-        public string SelectionHotKey { get => _selection; set => SetWorkflowOption(ref _selection, value); }
+        public string SelectionHotKey { get => _selection; set => SetHotKey(ref _selection, value); }
         public bool RestoreSelectionClipboard { get => _restoreSelection; set => SetWorkflowOption(ref _restoreSelection, value); }
         public List<SelectionRule> SelectionRules { get => _rules; set => SetWorkflowOption(ref _rules, value); }
-        public string SplitHotKey { get => _split; set => SetWorkflowOption(ref _split, value); }
-        public string JoinHotKey { get => _join; set => SetWorkflowOption(ref _join, value); }
+        public string SplitHotKey { get => _split; set => SetHotKey(ref _split, value); }
+        public string JoinHotKey { get => _join; set => SetHotKey(ref _join, value); }
         public bool RestoreSplitClipboard { get => _restore; set => SetWorkflowOption(ref _restore, value); }
 
         private void SetWorkflowOption<T>(ref T field, T value, [CallerMemberName] string? name = null)
@@ -484,125 +518,54 @@ namespace MyTaskTray.ViewModels
 
         /// <summary>
         /// トレイメニューを表示するグローバルホットキー。空欄なら無効。
-        /// 入力途中を許すため文字列で持ち、保存時に解釈できるか検証する。
+        /// 入力途中を許すため文字列で持ち、誤りは <see cref="HotKeys"/> の行に出す。
         /// </summary>
-        public string MenuHotKey
-        {
-            get => _menuHotKey;
-            set
-            {
-                string next = value ?? string.Empty;
-                if (string.Equals(_menuHotKey, next, StringComparison.Ordinal))
-                {
-                    return;
-                }
+        public string MenuHotKey { get => _menuHotKey; set => SetHotKey(ref _menuHotKey, value); }
 
-                _menuHotKey = next;
-                IsDirty = true;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(MenuHotKeyStatus));
+        /// <summary>Swap コピーを実行するグローバルホットキー。空欄なら無効。</summary>
+        public string SwapCopyHotKey { get => _swapCopyHotKey; set => SetHotKey(ref _swapCopyHotKey, value); }
+
+        /// <summary>「ショートカットキー」に並べる全ホットキー。</summary>
+        public IReadOnlyList<HotKeyRow> HotKeys { get; }
+
+        /// <summary>書き方の誤りや重複があり、このままでは保存できないかどうか。</summary>
+        public bool HasHotKeyErrors => HotKeys.Any(row => row.HasError);
+
+        /// <summary>保存前に、すべてのホットキーを Ctrl+Alt+V のような統一表記へ整える。</summary>
+        public void NormalizeHotKeys()
+        {
+            foreach (HotKeyRow row in HotKeys)
+            {
+                row.Value = HotKeyGesture.TryParse(row.Value, out HotKeyGesture gesture, out _)
+                    ? gesture.DisplayName
+                    : row.Value.Trim();
             }
         }
 
-        /// <summary>ホットキー入力欄の下に表示する、無効・正常・エラーの説明。</summary>
-        public string MenuHotKeyStatus
+        private void SetHotKey(ref string field, string value, [CallerMemberName] string? name = null)
         {
-            get
+            string next = value ?? string.Empty;
+            if (string.Equals(field, next, StringComparison.Ordinal))
             {
-                if (string.IsNullOrWhiteSpace(_menuHotKey))
-                {
-                    return "空欄のため、ホットキーは無効です。";
-                }
-
-                return HotKeyGesture.TryParse(_menuHotKey, out HotKeyGesture gesture, out string error)
-                    ? $"保存後に {gesture.DisplayName} でメニューを表示します。"
-                    : error;
+                return;
             }
+
+            field = next;
+            IsDirty = true;
+            OnPropertyChanged(name);
+            RefreshHotKeys();
         }
 
-        /// <summary>
-        /// 保存用にホットキーを検証し、Ctrl+Alt+V のような統一表記へ整える。
-        /// 空欄は有効な「無効」設定として受け付ける。
-        /// </summary>
-        public bool TryGetNormalizedMenuHotKey(out string normalized, out string error)
+        /// <summary>重複は相手の行にも出るため、1 か所の変更でも全行を判定し直す。</summary>
+        private void RefreshHotKeys()
         {
-            if (string.IsNullOrWhiteSpace(_menuHotKey))
+            IReadOnlyList<string> errors = WorkflowKeys.FindErrors([.. HotKeys.Select(row => (row.Label, row.Value))]);
+            for (int i = 0; i < HotKeys.Count; i++)
             {
-                normalized = string.Empty;
-                error = string.Empty;
-                return true;
+                HotKeys[i].Refresh(errors[i]);
             }
 
-            if (!HotKeyGesture.TryParse(_menuHotKey, out HotKeyGesture gesture, out error))
-            {
-                normalized = string.Empty;
-                return false;
-            }
-
-            normalized = gesture.DisplayName;
-            return true;
-        }
-
-        /// <summary>
-        /// Swap コピーを実行するグローバルホットキー。空欄なら無効。
-        /// メニュー用と同じく、入力途中を許すため文字列で持ち、保存時に検証する。
-        /// </summary>
-        public string SwapCopyHotKey
-        {
-            get => _swapCopyHotKey;
-            set
-            {
-                string next = value ?? string.Empty;
-                if (string.Equals(_swapCopyHotKey, next, StringComparison.Ordinal))
-                {
-                    return;
-                }
-
-                _swapCopyHotKey = next;
-                IsDirty = true;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(SwapCopyHotKeyStatus));
-            }
-        }
-
-        /// <summary>Swap コピーのホットキー入力欄の下に表示する説明。</summary>
-        public string SwapCopyHotKeyStatus
-        {
-            get
-            {
-                if (string.IsNullOrWhiteSpace(_swapCopyHotKey))
-                {
-                    return "空欄のため、Swap コピーは無効です。";
-                }
-
-                return HotKeyGesture.TryParse(
-                    _swapCopyHotKey, out HotKeyGesture gesture, out string error)
-                    ? $"保存後に {gesture.DisplayName} で入れ替えます。"
-                    : error;
-            }
-        }
-
-        /// <summary>
-        /// 保存用に Swap コピーのホットキーを検証し、統一表記へ整える。
-        /// 空欄は有効な「無効」設定として受け付ける。
-        /// </summary>
-        public bool TryGetNormalizedSwapCopyHotKey(out string normalized, out string error)
-        {
-            if (string.IsNullOrWhiteSpace(_swapCopyHotKey))
-            {
-                normalized = string.Empty;
-                error = string.Empty;
-                return true;
-            }
-
-            if (!HotKeyGesture.TryParse(_swapCopyHotKey, out HotKeyGesture gesture, out error))
-            {
-                normalized = string.Empty;
-                return false;
-            }
-
-            normalized = gesture.DisplayName;
-            return true;
+            OnPropertyChanged(nameof(HasHotKeyErrors));
         }
 
         /// <summary>
@@ -735,7 +698,7 @@ namespace MyTaskTray.ViewModels
 
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasFilter));
-                OnPropertyChanged(nameof(CanReorder));
+                RefreshReorderState();
                 OnPropertyChanged(nameof(StatusText));
             }
         }
@@ -762,8 +725,9 @@ namespace MyTaskTray.ViewModels
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(CanDuplicate));
+                OnPropertyChanged(nameof(IsSeparatorSelected));
                 OnPropertyChanged(nameof(CanDelete));
-                OnPropertyChanged(nameof(CanReorder));
+                RefreshReorderState();
                 OnPropertyChanged(nameof(IsItemEditable));
                 OnPropertyChanged(nameof(IsCategoryEditable));
                 OnPropertyChanged(nameof(IsSequenceVisible));
@@ -776,6 +740,7 @@ namespace MyTaskTray.ViewModels
                 OnPropertyChanged(nameof(ClipboardConditionStatus));
                 OnPropertyChanged(nameof(AppConditionStatus));
                 OnPropertyChanged(nameof(ClipFormatStatus));
+                RefreshSummaries();
 
                 if (!_suppressOutlineRebuild)
                 {
@@ -819,8 +784,9 @@ namespace MyTaskTray.ViewModels
                     ? value.Category
                     : string.Empty;
 
+                OnPropertyChanged(nameof(CanAddSeparator));
                 OnPropertyChanged(nameof(CanDelete));
-                OnPropertyChanged(nameof(CanReorder));
+                RefreshReorderState();
                 OnPropertyChanged(nameof(IsCategoryEditable));
                 OnPropertyChanged(nameof(ShowEditorHint));
                 OnPropertyChanged(nameof(EditorHint));
@@ -832,7 +798,7 @@ namespace MyTaskTray.ViewModels
             }
         }
 
-        /// <summary>カテゴリ名の編集欄。確定するまで項目側のカテゴリ名は変えない。</summary>
+        /// <summary>カテゴリ名の編集欄。使える名前なら、打つたびに反映する。</summary>
         public string CategoryNameDraft
         {
             get => _categoryNameDraft;
@@ -846,10 +812,16 @@ namespace MyTaskTray.ViewModels
 
                 _categoryNameDraft = next;
                 OnPropertyChanged();
+                ApplyCategoryNameDraft();
             }
         }
 
         public bool CanDuplicate => SelectedItem is not null;
+
+        /// <summary>区切り線は通常メニューにだけ置ける。</summary>
+        public bool CanAddSeparator => SelectedOutlineRow?.Section != MenuOutlineSection.Contextual;
+
+        public bool IsSeparatorSelected => SelectedItem?.IsSeparator == true;
 
         public bool CanDelete => SelectedItem is not null || SelectedOutlineRow?.IsCategory == true;
 
@@ -871,7 +843,7 @@ namespace MyTaskTray.ViewModels
             ? "区切り線には編集する内容がありません。メニューのグループ分けに使えます。"
             : SelectedOutlineRow?.IsSection == true
                 ? "この領域には、トレイメニューで同じ場所に表示される項目がまとまります。"
-                : "左の一覧から項目かカテゴリを選ぶか、「追加」で新しい項目を作成してください。";
+                : "左の一覧から項目かカテゴリを選ぶか、「＋ 追加」で新しい項目を作成してください。";
 
         public int SelectedCategoryItemCount
             => SelectedOutlineRow is { IsCategory: true } row
@@ -881,7 +853,9 @@ namespace MyTaskTray.ViewModels
         public string SelectedCategoryLocation
             => SelectedOutlineRow is { IsCategory: true } row
                 ? row.Section == MenuOutlineSection.Regular
-                    ? "通常メニューに表示されるカテゴリです。"
+                    ? row.ItemCount == 0
+                        ? "項目が入るまで、トレイメニューには表示されません。"
+                        : "通常メニューに表示されるカテゴリです。"
                     : "条件に合うとき「この内容でできること」の中に表示されます。"
                 : string.Empty;
 

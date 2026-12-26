@@ -265,6 +265,9 @@ namespace MyTaskTray.ViewModels
 
         private void OnSelectedItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
+            // 要約はどれも短い文字列の組み立てなので、どの設定が変わったかを数え上げず作り直す
+            RefreshSummaries();
+
             switch (e.PropertyName)
             {
                 case nameof(ClipItem.PlainRichLines):
@@ -302,6 +305,13 @@ namespace MyTaskTray.ViewModels
                     OnPropertyChanged(nameof(Preview));
                     break;
             }
+        }
+
+        private void RefreshSummaries()
+        {
+            OnPropertyChanged(nameof(ConditionSummary));
+            OnPropertyChanged(nameof(ExpansionSummary));
+            OnPropertyChanged(nameof(VariablesSummary));
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

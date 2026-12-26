@@ -14,11 +14,11 @@ using MyTaskTray.ViewModels;
 
 namespace MyTaskTray
 {
-    /// <summary>ホットキー、スプリント、カテゴリ、アプリ条件などの編集ポップアップを扱う。</summary>
+    /// <summary>本文、差し込み、カテゴリ、アプリ条件など、選択中の項目の編集を扱う。</summary>
     public partial class SettingsWindow
     {
         // ==================================================================
-        // ホットキー・スプリントの設定
+        // そのまま登録した項目と、書式付きの本文
         // ==================================================================
 
         private void OnRichEdit(object sender, RoutedEventArgs e)
@@ -90,41 +90,34 @@ namespace MyTaskTray
                 item.Snapshot = replacement;
         }
 
-        internal Action? ResetRepeat { get; set; }
+        // ==================================================================
+        // トレイや検索パレットから、特定の設定を開く
+        // ==================================================================
+
+        internal Action? ResetRepeat
+        {
+            get => AppPages.ResetRepeat;
+            set => AppPages.ResetRepeat = value;
+        }
+
         internal void OpenRepeatSettings()
         {
-            ActionSettingsPopup.IsOpen = true;
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => RepeatSection.BringIntoView()));
-        }
-        private void ClearRepeat(object sender, RoutedEventArgs e)
-        {
-            ResetRepeat?.Invoke();
-            MessageBox.Show(this, "繰り返しコピーの記録と通知を消去しました。");
+            ShowView(appSettings: true);
+            AppPages.ShowRepeatSettings();
         }
 
         internal void EditSets() => ShowWorkSets(null);
-        private void EditWorkSets(object sender, RoutedEventArgs e) => ShowWorkSets(null);
 
         private void ShowWorkSets(string? id)
         {
-            ActionSettingsPopup.IsOpen = false;
-            foreach (var item in _vm.Items)
-                if (string.IsNullOrWhiteSpace(item.Id)) item.Id = ClipItem.NewId();
-            WorkSetEditor editor = new(_vm.ToSettings("", "", null)) { Owner = this };
-            if (id != null) editor.Sets.SelectedIndex = Math.Max(0, editor.Results.FindIndex(s => s.Id == id));
-            if (editor.ShowDialog() == true)
-            {
-                _vm.WorkSets = editor.Results;
-                _vm.TemplateOptionsEdited();
-            }
+            ShowAppPage(AppSettingsPage.Features);
+            AppPages.ShowWorkSets(id);
         }
 
-        private void EditFixedVariables(object sender, RoutedEventArgs e)
+        private void ShowAppPage(AppSettingsPage page)
         {
-            ActionSettingsPopup.IsOpen = false;
-            using var window = new VariablesWindow(_vm.Items, _vm.FixedVariables, _vm.WorkSets) { Owner = this };
-            window.ShowDialog();
-            if (window.Changed) _vm.TemplateOptionsEdited();
+            ShowView(appSettings: true);
+            AppPages.ShowPage(page);
         }
 
         internal void UpdateFavorites(HashSet<string> ids) => _vm.PaletteFavorites = [.. ids];
@@ -138,67 +131,11 @@ namespace MyTaskTray
             }
             if (entry.Rule != null)
             {
-                ShowRules(entry.Rule.Id);
+                ShowAppPage(AppSettingsPage.Features);
+                AppPages.ShowSelectionRules(entry.Rule.Id);
                 return;
             }
-            if (_vm.Items.FirstOrDefault(i => i.Id == entry.Item?.Id) is not { } item) return;
-            ClearFilter();
-            _vm.SelectedItem = item;
-            ItemsList.ScrollIntoView(_vm.SelectedOutlineRow);
-        }
-
-        private void ClearPaletteHistory(object sender, RoutedEventArgs e)
-        {
-            if (MessageBox.Show(this, "使用回数と最終使用日時を今すぐ消去しますか？ お気に入りは残ります。",
-                "利用履歴", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes
-                && !PaletteHistory.Local.Clear()) MessageBox.Show(this, "利用履歴を消去できませんでした。");
-        }
-
-        private void EditSelectionRules(object sender, RoutedEventArgs e) => ShowRules(null);
-
-        private void ShowRules(string? ruleId)
-        {
-            ActionSettingsPopup.IsOpen = false;
-            SelectionRulesWindow editor = new(_vm.SelectionRules) { Owner = this };
-            if (ruleId != null) editor.Rows.SelectedIndex = Math.Max(0, editor.Rules.FindIndex(r => r.Id == ruleId));
-            if (editor.ShowDialog() == true && !_vm.SelectionRules.SequenceEqual(editor.Rules))
-                _vm.SelectionRules = editor.Rules;
-        }
-
-        private void OnOpenHotKeySettings(object sender, RoutedEventArgs e)
-        {
-            HotKeyPopup.IsOpen = true;
-
-            Dispatcher.BeginInvoke(
-                new Action(() =>
-                {
-                    HotKeyBox.Focus();
-                    HotKeyBox.SelectAll();
-                }),
-                DispatcherPriority.Input);
-        }
-
-        private void OnOpenSprintSettings(object sender, RoutedEventArgs e)
-        {
-            SprintPopup.IsOpen = true;
-
-            Dispatcher.BeginInvoke(
-                new Action(() =>
-                {
-                    SprintAnchorBox.Focus();
-                    SprintAnchorBox.SelectAll();
-                }),
-                DispatcherPriority.Input);
-        }
-
-        private void OnOpenActionSettings(object sender, RoutedEventArgs e)
-        {
-            ActionSettingsPopup.IsOpen = true;
-        }
-
-        private void OnOpenSequentialCaptureSettings(object sender, RoutedEventArgs e)
-        {
-            SequentialCapturePopup.IsOpen = true;
+            if (_vm.Items.FirstOrDefault(i => i.Id == entry.Item?.Id) is { } item) ShowItem(item);
         }
 
         // ==================================================================
@@ -264,51 +201,31 @@ namespace MyTaskTray
             e.Handled = true;
         }
 
-        private void OnRenameCategory(object sender, RoutedEventArgs e)
+        /// <summary>同じ名前の別カテゴリへまとめる。名前の変更だけなら、打った時点で反映済み。</summary>
+        private void OnMergeCategory(object sender, RoutedEventArgs e)
         {
-            if (_vm.SelectedOutlineRow is not { IsCategory: true } selected)
-            {
-                return;
-            }
-
-            string next = _vm.CategoryNameDraft.Trim();
-            if (next.Length == 0)
-            {
-                MessageBox.Show(
-                    "カテゴリ名を入力してください。トップレベルへ移す場合は「カテゴリを削除」を使います。",
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-                CategoryNameBox.Focus();
-                return;
-            }
-
-            if (_vm.CategoryExists(next, selected.CategoryId))
-            {
-                MessageBoxResult answer = MessageBox.Show(
-                    $"「{next}」はすでにあります。2つのカテゴリをまとめますか？",
+            string name = _vm.CategoryNameDraft.Trim();
+            if (!_vm.CanMergeCategory
+                || MessageBox.Show(
+                    $"このカテゴリの項目を、すでにある「{name}」へ移してまとめますか？",
                     "MyTaskTray",
                     MessageBoxButton.OKCancel,
-                    MessageBoxImage.Question);
-                if (answer != MessageBoxResult.OK)
-                {
-                    return;
-                }
+                    MessageBoxImage.Question) != MessageBoxResult.OK)
+            {
+                return;
             }
 
-            _vm.RenameSelectedCategory(next);
+            _vm.RenameSelectedCategory(name);
             ItemsList.ScrollIntoView(_vm.SelectedOutlineRow);
         }
 
         private void OnCategoryNameKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.Enter)
+            if (e.Key == Key.Enter)
             {
-                return;
+                OnMergeCategory(sender, e);
+                e.Handled = true;
             }
-
-            OnRenameCategory(sender, e);
-            e.Handled = true;
         }
 
         private void OnRemoveCategory(object sender, RoutedEventArgs e)
@@ -318,13 +235,14 @@ namespace MyTaskTray
                 return;
             }
 
-            MessageBoxResult answer = MessageBox.Show(
-                $"カテゴリ「{selected.Category}」を削除しますか？\n"
-                    + $"中の {_vm.SelectedCategoryItemCount} 件の項目は削除せず、トップレベルへ移します。",
-                "MyTaskTray",
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Question);
-            if (answer != MessageBoxResult.OK)
+            // 項目がなければ失うものもないため、確認しない
+            if (_vm.SelectedCategoryItemCount > 0
+                && MessageBox.Show(
+                    $"カテゴリ「{selected.Category}」を削除しますか？\n"
+                        + $"中の {_vm.SelectedCategoryItemCount} 件の項目は削除せず、トップレベルへ移します。",
+                    "MyTaskTray",
+                    MessageBoxButton.OKCancel,
+                    MessageBoxImage.Question) != MessageBoxResult.OK)
             {
                 return;
             }
@@ -365,62 +283,6 @@ namespace MyTaskTray
             CategoryPopup.IsOpen = false;
             _vm.SelectedItem.Category = string.Empty;
             CategoryBox.Focus();
-        }
-
-        /// <summary>ホットキー欄で単体指定できるキーを押したら、その名前を入力する。</summary>
-        private void OnHotKeyBoxPreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            if (!TryGetStandaloneKeyName(e.Key, out string name))
-            {
-                return;
-            }
-
-            e.Handled = true;
-            _vm.MenuHotKey = name;
-            HotKeyBox.CaretIndex = HotKeyBox.Text.Length;
-        }
-
-        /// <summary>Swap コピーのホットキー欄も同じように扱う。</summary>
-        private void OnSwapCopyHotKeyBoxPreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            if (!TryGetStandaloneKeyName(e.Key, out string name))
-            {
-                return;
-            }
-
-            e.Handled = true;
-            _vm.SwapCopyHotKey = name;
-            SwapCopyHotKeyBox.CaretIndex = SwapCopyHotKeyBox.Text.Length;
-        }
-
-        /// <summary>
-        /// 修飾キーなしで指定できるキーの表記。押して入れられるものだけを並べる。
-        ///
-        /// <para>
-        /// 無変換と変換は、この欄が全角入力を避けるため IME を切っており、
-        /// 「無変換」という文字自体を打てない。ローマ字（muhenkan / henkan）でも
-        /// 指定できるが、押して入れられるほうが早く、打ち間違いも起きない。
-        /// アプリケーションキー・Pause・F13〜F24 も同じ扱いにする。
-        /// </para>
-        /// </summary>
-        private static bool TryGetStandaloneKeyName(Key key, out string name)
-        {
-            if (key is >= Key.F13 and <= Key.F24)
-            {
-                name = "F" + (13 + (key - Key.F13));
-                return true;
-            }
-
-            name = key switch
-            {
-                Key.ImeNonConvert => "無変換",
-                Key.ImeConvert => "変換",
-                Key.Apps => "アプリケーション",
-                Key.Pause => "Pause",
-                _ => string.Empty,
-            };
-
-            return name.Length > 0;
         }
 
         private void OnOpenAppPopup(object sender, RoutedEventArgs e)
@@ -467,14 +329,17 @@ namespace MyTaskTray
                 return;
             }
 
+            ClosePopups();
+            e.Handled = true;
+        }
+
+        private void ClosePopups()
+        {
             InsertPopup.IsOpen = false;
             CategoryPopup.IsOpen = false;
             AppPopup.IsOpen = false;
-            HotKeyPopup.IsOpen = false;
-            SprintPopup.IsOpen = false;
-            ActionSettingsPopup.IsOpen = false;
-            SequentialCapturePopup.IsOpen = false;
-            e.Handled = true;
+            AddPopup.IsOpen = false;
+            ItemActionsPopup.IsOpen = false;
         }
 
         // ==================================================================

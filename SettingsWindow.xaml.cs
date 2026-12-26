@@ -27,6 +27,7 @@ namespace MyTaskTray
 
         private Point _dragStartPoint;
         private bool _dragArmed;
+        private ListBoxItem? _dragSource;
         private MenuOutlineRow? _draggingRow;
 
         // 挿入線を出している行。仮想化でコンテナが消えたり再利用されたりするため、
@@ -65,7 +66,7 @@ namespace MyTaskTray
             _vm = new SettingsViewModel(settings, recentApps, actions, appContext);
             DataContext = _vm;
 
-            FolderButton.ToolTip = "設定ファイル: " + SettingsStore.FilePath;
+            ShowView(appSettings: false);
 
             // 差し込み一覧はカテゴリごとに見出しを付けて表示する
             _placeholderView = new CollectionViewSource { Source = _vm.Placeholders };
@@ -123,6 +124,7 @@ namespace MyTaskTray
         /// </summary>
         public void AddItem(ClipItem item)
         {
+            ShowView(appSettings: false);
             ClearFilter();
             _vm.Items.Add(item);
             _vm.SelectedItem = item;
@@ -160,6 +162,40 @@ namespace MyTaskTray
             {
                 _previewTimer.Stop();
             }
+        }
+
+        // ==================================================================
+        // 「メニュー項目」と「アプリ設定」の切り替え
+        // ==================================================================
+
+        private bool IsAppSettingsShown => ViewTabs.SelectedIndex == 1;
+
+        private void ShowView(bool appSettings)
+        {
+            ViewTabs.SelectedIndex = appSettings ? 1 : 0;
+            ItemsView.Visibility = appSettings ? Visibility.Collapsed : Visibility.Visible;
+            AppPages.Visibility = appSettings ? Visibility.Visible : Visibility.Collapsed;
+            ViewHint.Text = appSettings
+                ? "通知、ショートカットキー、貼り付け後の動作など、アプリ全体の設定です。"
+                : "カテゴリと項目を、トレイメニューに表示される構造で編集します。ドラッグして移動・並べ替えできます。";
+        }
+
+        private void OnViewSelected(object sender, SelectionChangedEventArgs e)
+        {
+            // XAML の読み込み中は、まだ切り替え先が作られていない
+            if (AppPages is not null)
+            {
+                ShowView(IsAppSettingsShown);
+            }
+        }
+
+        /// <summary>検索を解除し、指定した項目を選んで見える位置に出す。</summary>
+        private void ShowItem(ClipItem? item)
+        {
+            ShowView(appSettings: false);
+            ClearFilter();
+            _vm.SelectedItem = item;
+            ItemsList.ScrollIntoView(_vm.SelectedOutlineRow);
         }
 
         private void OnWindowClosing(object sender, CancelEventArgs e)
@@ -204,17 +240,24 @@ namespace MyTaskTray
             // ここで拾わないと IsCancel のキャンセルボタンが反応して設定画面ごと閉じてしまう。
             if (e.Key == Key.Escape
                 && (InsertPopup.IsOpen || CategoryPopup.IsOpen || AppPopup.IsOpen
-                    || HotKeyPopup.IsOpen || SprintPopup.IsOpen || ActionSettingsPopup.IsOpen
-                    || SequentialCapturePopup.IsOpen))
+                    || AddPopup.IsOpen || ItemActionsPopup.IsOpen))
             {
-                InsertPopup.IsOpen = false;
-                CategoryPopup.IsOpen = false;
-                AppPopup.IsOpen = false;
-                HotKeyPopup.IsOpen = false;
-                SprintPopup.IsOpen = false;
-                ActionSettingsPopup.IsOpen = false;
-                SequentialCapturePopup.IsOpen = false;
+                ClosePopups();
                 e.Handled = true;
+                return;
+            }
+
+            // Ctrl+Alt+S などは、ショートカットキーの欄へ押して入力できるよう、ここでは受け取らない
+            if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                OnSave(sender, e);
+                e.Handled = true;
+                return;
+            }
+
+            // ここから先は項目の操作。アプリ設定を見ているあいだに、隠れた一覧を変えない
+            if (IsAppSettingsShown)
+            {
                 return;
             }
 
@@ -239,11 +282,6 @@ namespace MyTaskTray
 
             switch (e.Key)
             {
-                case Key.S:
-                    OnSave(sender, e);
-                    e.Handled = true;
-                    break;
-
                 case Key.N:
                     OnAddItem(sender, e);
                     e.Handled = true;

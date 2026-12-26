@@ -13,6 +13,9 @@ namespace MyTaskTray
 
         /// <summary>この行の下に挿入する。</summary>
         Below,
+
+        /// <summary>このカテゴリの中へ入れる。</summary>
+        Into,
     }
 
     /// <summary>

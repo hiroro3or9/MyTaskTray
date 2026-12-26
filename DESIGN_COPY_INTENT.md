@@ -553,7 +553,7 @@ B.   マウスフック     ← 目的そのもの
 | 自アプリの書き込み除外 | `ClipboardService.IsSelfWrite` / `RecordSelfWrite` |
 | 除外形式の判定 | `ClipboardService.IsMonitoringExcluded` |
 | 断ったときの文言 | `TrayIconManager` の `captureRejected` |
-| 設定 UI | フッターの「連続コピーの設定」ポップアップ |
+| 設定 UI | アプリ設定の「クリップボード」（2026-12-27 にフッターのポップアップから移動） |
 
 ### 12-2. 設計から変えたこと
 

@@ -21,15 +21,51 @@ namespace MyTaskTray
         // 一覧の操作
         // ==================================================================
 
+        private ClipItem? _editingItem;
+
         private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             _vm.RefreshCategories();
-            SmartActionExpander.IsExpanded = _vm.SelectedItem?.HasSmartCondition == true;
-            AppContextExpander.IsExpanded = _vm.SelectedItem?.HasAppCondition == true;
+
+            // 別の項目を選んだら、名前と本文が見える位置から始める。
+            // 条件やカテゴリを変えて一覧が組み直されたときも呼ばれるため、同じ項目なら動かさない
+            if (!ReferenceEquals(_editingItem, _vm.SelectedItem))
+            {
+                _editingItem = _vm.SelectedItem;
+                EditorScroller.ScrollToTop();
+            }
+        }
+
+        private void OnOpenAddPopup(object sender, RoutedEventArgs e) => OpenMenu(AddPopup, AddItemEntry);
+
+        private void OnOpenItemActions(object sender, RoutedEventArgs e) => OpenMenu(ItemActionsPopup, DuplicateEntry);
+
+        /// <summary>開いたら先頭へフォーカスを移し、矢印キーと Enter だけで選べるようにする。</summary>
+        private void OpenMenu(System.Windows.Controls.Primitives.Popup popup, Button first)
+        {
+            popup.IsOpen = true;
+            Dispatcher.BeginInvoke(new Action(() => first.Focus()), DispatcherPriority.Input);
+        }
+
+        private void OnAddCategory(object sender, RoutedEventArgs e)
+        {
+            ClosePopups();
+            ClearFilter();
+            _vm.CreateCategory();
+            ItemsList.ScrollIntoView(_vm.SelectedOutlineRow);
+
+            Dispatcher.BeginInvoke(
+                new Action(() =>
+                {
+                    CategoryNameBox.Focus();
+                    CategoryNameBox.SelectAll();
+                }),
+                DispatcherPriority.Input);
         }
 
         private void OnAddItem(object sender, RoutedEventArgs e)
         {
+            ClosePopups();
             MenuOutlineRow? location = _vm.SelectedOutlineRow;
             ClipItem item = new()
             {
@@ -57,12 +93,14 @@ namespace MyTaskTray
 
         private void OnAddSeparator(object sender, RoutedEventArgs e)
         {
+            ClosePopups();
             ClearFilter();
             InsertAfterSelection(new ClipItem { IsSeparator = true });
         }
 
         private void OnDuplicateItem(object sender, RoutedEventArgs e)
         {
+            ClosePopups();
             if (_vm.SelectedItem is null)
             {
                 return;
@@ -81,6 +119,7 @@ namespace MyTaskTray
 
         private void OnDeleteItem(object sender, RoutedEventArgs e)
         {
+            ClosePopups();
             if (_vm.SelectedOutlineRow is { IsCategory: true })
             {
                 OnRemoveCategory(sender, e);
@@ -194,6 +233,9 @@ namespace MyTaskTray
         {
             _dragStartPoint = e.GetPosition(null);
             _dragArmed = true;
+
+            // 素早く動かすと、ドラッグと判定した時点では隣の行の上にいる。押した行を覚えておく
+            _dragSource = FindContainer(e.OriginalSource);
         }
 
         private void OnListPreviewMouseMove(object sender, MouseEventArgs e)
@@ -218,8 +260,7 @@ namespace MyTaskTray
                 return;
             }
 
-            if (FindContainer(e.OriginalSource) is not ListBoxItem container
-                || container.DataContext is not MenuOutlineRow { IsSection: false } row)
+            if (_dragSource is not { DataContext: MenuOutlineRow { IsSection: false } row } container)
             {
                 return;
             }
@@ -233,6 +274,7 @@ namespace MyTaskTray
             {
                 _draggingRow = null;
                 ClearDropIndicators();
+                _vm.DragHint = string.Empty;
             }
         }
 
@@ -246,30 +288,36 @@ namespace MyTaskTray
                 return;
             }
 
-            if (FindContainer(e.OriginalSource) is ListBoxItem container
-                && container.DataContext is MenuOutlineRow target
-                && !target.IsSection
-                && target.Section == _draggingRow.Section
-                && !ReferenceEquals(target, _draggingRow)
-                && !(_draggingRow.IsCategory
-                    && string.Equals(
-                        _draggingRow.CategoryId,
-                        target.CategoryId,
-                        StringComparison.Ordinal)))
+            bool allowed = false;
+            string hint = string.Empty;
+            if (FindContainer(e.OriginalSource) is ListBoxItem { DataContext: MenuOutlineRow target } container)
             {
                 bool below = e.GetPosition(container).Y > container.ActualHeight / 2;
-                SetDropIndicator(container, below ? DropPosition.Below : DropPosition.Above);
+                (allowed, hint) = _vm.DescribeMove(_draggingRow, target, below);
+                if (allowed)
+                {
+                    // 項目をカテゴリの見出しに落とすと、上下どちらでも中の末尾へ入る
+                    SetDropIndicator(container, !_draggingRow.IsCategory && target.IsCategory
+                        ? DropPosition.Into
+                        : below ? DropPosition.Below : DropPosition.Above);
+                }
             }
-            else
+
+            if (!allowed)
             {
                 ClearDropIndicators();
             }
 
-            e.Effects = DragDropEffects.Move;
+            _vm.DragHint = hint;
+            e.Effects = allowed ? DragDropEffects.Move : DragDropEffects.None;
             e.Handled = true;
         }
 
-        private void OnListDragLeave(object sender, DragEventArgs e) => ClearDropIndicators();
+        private void OnListDragLeave(object sender, DragEventArgs e)
+        {
+            ClearDropIndicators();
+            _vm.DragHint = string.Empty;
+        }
 
         private void OnListDrop(object sender, DragEventArgs e)
         {

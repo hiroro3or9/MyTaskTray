@@ -17,10 +17,11 @@ namespace MyTaskTray.ViewModels
         public void RefreshCategories()
         {
             List<ClipCategory> categories = [.. _categories
-                .Where(category => Items.Any(item => string.Equals(
-                    item.CategoryId,
-                    category.Id,
-                    StringComparison.Ordinal)))
+                .Where(category => _keptCategoryIds.Contains(category.Id)
+                    || Items.Any(item => string.Equals(
+                        item.CategoryId,
+                        category.Id,
+                        StringComparison.Ordinal)))
                 .OrderBy(category => category.Name, StringComparer.CurrentCulture)
                 .Select(category => category.Clone())];
 
@@ -53,6 +54,79 @@ namespace MyTaskTray.ViewModels
             _selectedOutlineRow = row;
             RebuildMenuOutline();
         }
+
+        /// <summary>
+        /// 項目のないカテゴリを通常メニューに作って選ぶ。
+        /// 項目が入るまでトレイメニューには出ないが、設定には残る。
+        /// </summary>
+        public void CreateCategory()
+        {
+            const string baseName = "新しいカテゴリ";
+            string name = baseName;
+            for (int number = 2; CategoryExists(name); number++)
+            {
+                name = $"{baseName} {number}";
+            }
+
+            ClipCategory category = new() { Id = ClipCategory.NewId(), Name = name };
+            _categories.Add(category);
+            _keptCategoryIds.Add(category.Id);
+            IsDirty = true;
+
+            RefreshCategories();
+            RebuildMenuOutline();
+            SelectCategory(MenuOutlineSection.Regular, category.Id);
+        }
+
+        /// <summary>
+        /// カテゴリ名の欄に打った名前を、そのまま反映する。
+        /// 空欄とほかのカテゴリと同じ名前のあいだは元の名前のままにし、意図せずまとめない。
+        /// </summary>
+        private void ApplyCategoryNameDraft()
+        {
+            if (SelectedOutlineRow is { IsCategory: true } selected)
+            {
+                string name = NormalizeCategory(_categoryNameDraft);
+                if (name.Length > 0
+                    && !string.Equals(name, selected.Category, StringComparison.Ordinal)
+                    && !CategoryExists(name, selected.CategoryId))
+                {
+                    RenameSelectedCategory(name);
+                }
+            }
+
+            OnPropertyChanged(nameof(CategoryNameProblem));
+            OnPropertyChanged(nameof(HasCategoryNameProblem));
+            OnPropertyChanged(nameof(CanMergeCategory));
+        }
+
+        /// <summary>打った名前と同じカテゴリがあり、まとめられるかどうか。</summary>
+        public bool CanMergeCategory
+            => SelectedOutlineRow is { IsCategory: true } selected
+                && CategoryExists(_categoryNameDraft, selected.CategoryId);
+
+        /// <summary>カテゴリ名の欄の下に出す、まだ反映されていない理由。</summary>
+        public string CategoryNameProblem
+        {
+            get
+            {
+                if (SelectedOutlineRow is not { IsCategory: true } selected)
+                {
+                    return string.Empty;
+                }
+
+                if (NormalizeCategory(_categoryNameDraft).Length == 0)
+                {
+                    return $"名前を入力してください。空欄のあいだは「{selected.Category}」のままです。";
+                }
+
+                return CanMergeCategory
+                    ? $"同じ名前のカテゴリがあります。別の名前にするか、まとめるまでは「{selected.Category}」のままです。"
+                    : string.Empty;
+            }
+        }
+
+        public bool HasCategoryNameProblem => CategoryNameProblem.Length > 0;
 
         /// <summary>選択カテゴリの名前を、そのカテゴリに属する全項目へまとめて反映する。</summary>
         public void RenameSelectedCategory(string newName)
@@ -101,7 +175,11 @@ namespace MyTaskTray.ViewModels
                 if (target is not null)
                 {
                     _categories.Remove(source);
+                    _keptCategoryIds.Remove(source.Id);
                 }
+
+                // 項目のないカテゴリでは、項目側の変更から未保存を検知できない
+                IsDirty = true;
             }
             finally
             {
@@ -143,6 +221,8 @@ namespace MyTaskTray.ViewModels
                     category.Id,
                     categoryId,
                     StringComparison.Ordinal));
+                _keptCategoryIds.Remove(categoryId);
+                IsDirty = true;
             }
             finally
             {
@@ -204,11 +284,15 @@ namespace MyTaskTray.ViewModels
                         : FindCategoryByName(name);
                 if (target is null)
                 {
-                    target = new ClipCategory
+                    if (!_retiredCategories.Remove(name, out target))
                     {
-                        Id = ClipCategory.NewId(),
-                        Name = name,
-                    };
+                        target = new ClipCategory
+                        {
+                            Id = ClipCategory.NewId(),
+                            Name = name,
+                        };
+                    }
+
                     _categories.Add(target);
                 }
             }
@@ -250,11 +334,103 @@ namespace MyTaskTray.ViewModels
 
         private void RemoveUnusedCategories()
         {
-            HashSet<string> used = [.. Items
+            HashSet<string> used = [.. _keptCategoryIds, .. Items
                 .Select(item => item.CategoryId)
                 .Where(id => id.Length > 0)];
+            foreach (ClipCategory unused in _categories.Where(category => !used.Contains(category.Id)))
+            {
+                _retiredCategories[unused.Name] = unused;
+            }
+
             _categories.RemoveAll(category => !used.Contains(category.Id));
             _collapsedCategories.RemoveWhere(entry => !used.Contains(entry.CategoryId));
+        }
+
+        /// <summary>選択行を、同じ階層の中でその向きへ動かせるかどうか。端と検索中は動かせない。</summary>
+        private bool CanMove(int offset)
+        {
+            if (!CanReorder || SelectedOutlineRow is not { } selected)
+            {
+                return false;
+            }
+
+            List<OutlineUnit> units = BuildSectionUnits(selected.Section);
+            int index;
+            int count;
+            if (selected.Item is { } item && selected.CategoryId.Length > 0)
+            {
+                List<ClipItem> siblings = units
+                    .FirstOrDefault(unit => string.Equals(unit.CategoryId, selected.CategoryId, StringComparison.Ordinal))
+                    ?.Items ?? [];
+                index = siblings.IndexOf(item);
+                count = siblings.Count;
+            }
+            else
+            {
+                index = selected.Item is { } topLevel
+                    ? units.FindIndex(unit => unit.CategoryId.Length == 0 && ReferenceEquals(unit.Items[0], topLevel))
+                    : units.FindIndex(unit => string.Equals(unit.CategoryId, selected.CategoryId, StringComparison.Ordinal));
+                count = units.Count;
+            }
+
+            return index >= 0 && index + offset >= 0 && index + offset < count;
+        }
+
+        public bool CanMoveUp => CanMove(-1);
+
+        public bool CanMoveDown => CanMove(1);
+
+        private void RefreshReorderState()
+        {
+            OnPropertyChanged(nameof(CanReorder));
+            OnPropertyChanged(nameof(CanMoveUp));
+            OnPropertyChanged(nameof(CanMoveDown));
+        }
+
+        /// <summary>ドラッグ中の行をその位置に落とせるかどうかと、落とすと何が起きるか。</summary>
+        internal (bool Allowed, string Hint) DescribeMove(MenuOutlineRow moving, MenuOutlineRow target, bool below)
+        {
+            if (HasFilter || moving.IsSection || ReferenceEquals(moving, target))
+            {
+                return (false, string.Empty);
+            }
+
+            if (moving.Section != target.Section)
+            {
+                return (false, moving.IsCategory
+                    ? "カテゴリは同じ領域の中だけで並べ替えできます"
+                    : "別の領域へは、項目の「表示する条件」を変えると移ります");
+            }
+
+            if (target.IsSection)
+            {
+                return (false, string.Empty);
+            }
+
+            string direction = below ? "下" : "上";
+            if (moving.IsCategory)
+            {
+                if (string.Equals(moving.CategoryId, target.CategoryId, StringComparison.Ordinal))
+                {
+                    return (false, string.Empty);
+                }
+
+                if (moving.ItemCount == 0 || (target.IsCategory && target.ItemCount == 0))
+                {
+                    return (false, "項目のないカテゴリは並べ替えできません");
+                }
+
+                return (true, target.CategoryId.Length > 0
+                    ? $"カテゴリ「{target.Category}」の{direction}へ移動"
+                    : $"この行の{direction}へ移動");
+            }
+
+            return (true, target switch
+            {
+                { IsCategory: true } => $"「{target.Category}」の末尾へ移動",
+                { CategoryId.Length: > 0 } => $"「{target.Category}」の中へ移動",
+                _ => "トップレベルへ移動",
+            });
         }
 
         /// <summary>選択行を、画面に見えている同じ階層の中で上下へ移動する。</summary>
@@ -396,12 +572,14 @@ namespace MyTaskTray.ViewModels
             _synchronizingCategories = true;
             try
             {
-                movingItem.CategoryId = destinationCategoryId;
-                movingItem.Category = destinationCategory;
-
+                // カテゴリの位置は先頭の項目で決まる。所属を変えてから並べると、
+                // 上にあった項目を入れただけでカテゴリごと上へ動くため、先に並びを取る
                 List<ClipItem> ordered = [.. BuildSectionUnits(moving.Section)
                     .SelectMany(unit => unit.Items)
                     .Where(item => !ReferenceEquals(item, movingItem))];
+
+                movingItem.CategoryId = destinationCategoryId;
+                movingItem.Category = destinationCategory;
 
                 int insertAt;
                 if (target.Item is { } targetItem)
@@ -424,7 +602,9 @@ namespace MyTaskTray.ViewModels
                             item.CategoryId,
                             destinationCategoryId,
                             StringComparison.Ordinal));
-                    insertAt = lastInCategory + 1;
+
+                    // 項目のないカテゴリへ入れるときは、表示位置と同じ末尾に置く
+                    insertAt = lastInCategory < 0 ? ordered.Count : lastInCategory + 1;
                 }
 
                 ordered.Insert(Math.Clamp(insertAt, 0, ordered.Count), movingItem);
@@ -481,11 +661,13 @@ namespace MyTaskTray.ViewModels
             }
 
             OnPropertyChanged(nameof(CanDelete));
-            OnPropertyChanged(nameof(CanReorder));
+            RefreshReorderState();
+            OnPropertyChanged(nameof(CanAddSeparator));
             OnPropertyChanged(nameof(IsCategoryEditable));
             OnPropertyChanged(nameof(ShowEditorHint));
             OnPropertyChanged(nameof(EditorHint));
             OnPropertyChanged(nameof(SelectedCategoryItemCount));
+            OnPropertyChanged(nameof(SelectedCategoryLocation));
             OnPropertyChanged(nameof(SelectedCategoryColor));
             OnPropertyChanged(nameof(SelectedCategoryIcon));
             OnPropertyChanged(nameof(HasSelectedCategoryAppearance));
@@ -553,6 +735,17 @@ namespace MyTaskTray.ViewModels
                         child,
                         categoryId,
                         category.Name));
+                }
+            }
+
+            // 項目のないカテゴリには並び順がないため、通常メニューの末尾に出す
+            if (section == MenuOutlineSection.Regular)
+            {
+                foreach (ClipCategory category in _categories.Where(category =>
+                    !Items.Any(item => string.Equals(item.CategoryId, category.Id, StringComparison.Ordinal))
+                    && category.Name.Contains(_filterText, StringComparison.CurrentCultureIgnoreCase)))
+                {
+                    MenuOutline.Add(MenuOutlineRow.CreateCategory(section, category, 0, isExpanded: true));
                 }
             }
         }

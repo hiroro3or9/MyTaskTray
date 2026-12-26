@@ -14,7 +14,7 @@ using MyTaskTray.ViewModels;
 
 namespace MyTaskTray
 {
-    /// <summary>プレビューのコピー、設定フォルダー、保存前検証と設定保存を扱う。</summary>
+    /// <summary>プレビューのコピー、保存前検証と設定保存を扱う。</summary>
     public partial class SettingsWindow
     {
         private void OnCopyPreview(object sender, RoutedEventArgs e)
@@ -74,27 +74,6 @@ namespace MyTaskTray
         // 保存・終了
         // ==================================================================
 
-        private void OnOpenFolder(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                Directory.CreateDirectory(SettingsStore.DirectoryPath);
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = SettingsStore.DirectoryPath,
-                    UseShellExecute = true,
-                });
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    "設定フォルダーを開けませんでした。\n" + ex.Message,
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-            }
-        }
-
         private void OnSave(object sender, RoutedEventArgs e)
         {
             if (TrySave())
@@ -108,69 +87,24 @@ namespace MyTaskTray
             Close();
         }
 
-        /// <summary>Swap コピーのホットキー欄を開いて選択する。保存できなかったときに使う。</summary>
-        private void FocusSwapCopyHotKeyBox()
-        {
-            HotKeyPopup.IsOpen = true;
-            Dispatcher.BeginInvoke(
+        /// <summary>開いたばかりの折りたたみの中の欄へ移り、すぐ下の説明まで見える位置に出す。</summary>
+        private void FocusEditorField(TextBox box)
+            => Dispatcher.BeginInvoke(
                 new Action(() =>
                 {
-                    SwapCopyHotKeyBox.Focus();
-                    SwapCopyHotKeyBox.SelectAll();
+                    box.Focus();
+                    box.SelectAll();
+                    box.BringIntoView(new Rect(0, 0, box.ActualWidth, box.ActualHeight + 60));
                 }),
                 DispatcherPriority.Input);
-        }
 
         private bool TrySave()
         {
-            if (!_vm.TryGetNormalizedMenuHotKey(out string normalizedMenuHotKey, out string hotKeyError))
+            // 理由は欄の下に出ているため、ダイアログは重ねずに直す欄へ移る
+            if (_vm.HasHotKeyErrors)
             {
-                MessageBox.Show(
-                    "ホットキーを保存できません。\n" + hotKeyError,
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-
-                HotKeyPopup.IsOpen = true;
-                Dispatcher.BeginInvoke(
-                    new Action(() =>
-                    {
-                        HotKeyBox.Focus();
-                        HotKeyBox.SelectAll();
-                    }),
-                    DispatcherPriority.Input);
-                return false;
-            }
-
-            if (!_vm.TryGetNormalizedSwapCopyHotKey(
-                out string normalizedSwapCopyHotKey, out string swapHotKeyError))
-            {
-                MessageBox.Show(
-                    "Swap コピーのホットキーを保存できません。\n" + swapHotKeyError,
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-
-                FocusSwapCopyHotKeyBox();
-                return false;
-            }
-
-            // 同じキーを 2 つの用途へ登録すると、後から登録するほうが必ず失敗する。
-            // どちらが効いているのか利用者には見えないので、保存の時点で断る
-            if (normalizedSwapCopyHotKey.Length > 0
-                && string.Equals(
-                    normalizedMenuHotKey,
-                    normalizedSwapCopyHotKey,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                MessageBox.Show(
-                    "Swap コピーのホットキーを保存できません。\n"
-                        + "メニューを表示するホットキーと同じキーは指定できません。",
-                    "MyTaskTray",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-
-                FocusSwapCopyHotKeyBox();
+                ShowView(appSettings: true);
+                AppPages.FocusHotKeyError();
                 return false;
             }
 
@@ -182,14 +116,8 @@ namespace MyTaskTray
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
 
-                SprintPopup.IsOpen = true;
-                Dispatcher.BeginInvoke(
-                    new Action(() =>
-                    {
-                        SprintAnchorBox.Focus();
-                        SprintAnchorBox.SelectAll();
-                    }),
-                    DispatcherPriority.Input);
+                ShowView(appSettings: true);
+                AppPages.FocusSprintAnchor();
                 return false;
             }
 
@@ -198,8 +126,7 @@ namespace MyTaskTray
                 try { TemplateEngine.FormFields(item.Text); }
                 catch (FormatException error)
                 {
-                    ClearFilter();
-                    _vm.SelectedItem = item;
+                    ShowItem(item);
                     MessageBox.Show(this, error.Message);
                     return false;
                 }
@@ -207,11 +134,9 @@ namespace MyTaskTray
             if (!TextExpansionMatcher.TryValidate(_vm.Items, out ClipItem? expansionItem, out string expansionError))
             {
                 MessageBox.Show(expansionError, "自動展開の設定を保存できません", MessageBoxButton.OK, MessageBoxImage.Warning);
-                ClearFilter();
-                _vm.SelectedItem = expansionItem;
-                if (expansionItem is not null) ItemsList.ScrollIntoView(expansionItem);
+                ShowItem(expansionItem);
                 TextExpansionExpander.IsExpanded = true;
-                Dispatcher.BeginInvoke(new Action(() => ExpansionTriggerBox.Focus()), DispatcherPriority.Input);
+                FocusEditorField(ExpansionTriggerBox);
                 return false;
             }
 
@@ -223,50 +148,37 @@ namespace MyTaskTray
                     && !AppContextMatcher.TryValidateTitlePattern(invalidItem.AppTitlePattern, out _);
 
                 MessageBox.Show(
-                    (appProblem ? "表示するアプリの条件を保存できません。\n" : "スマートアクションの表示条件を保存できません。\n")
+                    (appProblem
+                            ? "「表示する条件」の前面のアプリを保存できません。\n"
+                            : "「表示する条件」のクリップボードの内容を保存できません。\n")
                         + conditionError,
                     "MyTaskTray",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
 
-                ClearFilter();
-                _vm.SelectedItem = invalidItem;
-                if (invalidItem is not null)
-                {
-                    ItemsList.ScrollIntoView(invalidItem);
-                }
-
-                SmartActionExpander.IsExpanded = !appProblem;
-                AppContextExpander.IsExpanded = appProblem;
-                Dispatcher.BeginInvoke(
-                    new Action(() =>
-                    {
-                        TextBox target = appProblem ? AppTitleBox : ClipboardPatternBox;
-                        target.Focus();
-                        target.SelectAll();
-                    }),
-                    DispatcherPriority.Input);
+                ShowItem(invalidItem);
+                ConditionExpander.IsExpanded = true;
+                FocusEditorField(appProblem ? AppTitleBox : ClipboardPatternBox);
                 return false;
             }
 
             // 画面の項目そのものを整えてから写す。
             // 写したあとで整えると、保存した内容と画面の表示が食い違ったままになる
             NormalizeItems();
+            _vm.NormalizeHotKeys();
 
             AppSettings settings = _vm.ToSettings(
-                normalizedMenuHotKey, normalizedSwapCopyHotKey, validatedSprint);
+                _vm.MenuHotKey, _vm.SwapCopyHotKey, validatedSprint);
 
             foreach (var set in settings.WorkSets)
             {
                 try { new WorkSetEngine(set, settings).Validate(); }
-                catch (FormatException error) { MessageBox.Show(this, set.Name + "　" + error.Message); return false; }
-            }
-            string? conflict = WorkflowKeys.Validate(settings);
-            if (conflict != null)
-            {
-                MessageBox.Show(this, conflict, "ホットキー", MessageBoxButton.OK, MessageBoxImage.Warning);
-                HotKeyPopup.IsOpen = true;
-                return false;
+                catch (FormatException error)
+                {
+                    MessageBox.Show(this, set.Name + "　" + error.Message);
+                    ShowAppPage(AppSettingsPage.Features);
+                    return false;
+                }
             }
 
             // 設定画面を開いている間にトレイからコピーされて進んだ連番を取り込む
@@ -275,7 +187,13 @@ namespace MyTaskTray
             try
             {
                 if (SaveWithKeys == null) SettingsStore.Save(settings);
-                else if (!SaveWithKeys(settings)) return false;
+                else if (!SaveWithKeys(settings))
+                {
+                    // 他のアプリが使っているキーなど、登録できなかった理由は通知で伝えてある
+                    ShowAppPage(AppSettingsPage.HotKeys);
+                    return false;
+                }
+
                 Saved = true;
                 _vm.MarkSaved();
                 return true;

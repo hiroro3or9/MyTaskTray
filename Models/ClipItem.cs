@@ -66,8 +66,16 @@ namespace MyTaskTray.Models
         public string ExpansionTrigger
         {
             get => _expansionTrigger;
-            set => Set(ref _expansionTrigger, value ?? string.Empty, nameof(ExpansionTrigger));
+            set => Set(
+                ref _expansionTrigger,
+                value ?? string.Empty,
+                nameof(ExpansionTrigger),
+                nameof(HasExpansionTrigger));
         }
+
+        /// <summary>自動展開の合図が設定されているかどうか（バッジの表示に使う）。</summary>
+        [JsonIgnore]
+        public bool HasExpansionTrigger => IsTemplate && !string.IsNullOrWhiteSpace(ExpansionTrigger);
 
         /// <summary>
         /// クリップボードにコピーする文字列。
@@ -376,7 +384,7 @@ namespace MyTaskTray.Models
             set
             {
                 _layout = null;
-                Set(ref _snapshot, value, nameof(Snapshot), nameof(IsSnapshot), nameof(IsTemplate),
+                Set(ref _snapshot, value, nameof(Snapshot), nameof(IsSnapshot), nameof(IsTemplate), nameof(HasExpansionTrigger),
                     nameof(CanEditSnapshotText), nameof(SnapshotInfo), nameof(TextPreview),
                     nameof(ShowOriginal), nameof(ShowEditor), nameof(HasRichSource));
             }

@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Windows.Input;
 using MyTaskTray.Models;
 using MyTaskTray.Services;
 using MyTaskTray.ViewModels;
@@ -26,10 +27,9 @@ public sealed class SwapCopySettingsTests
             SettingsViewModel viewModel = CreateViewModel();
             viewModel.SwapCopyHotKey = "ctrl+alt+s";
 
-            Assert.True(viewModel.TryGetNormalizedSwapCopyHotKey(
-                out string normalized, out string error));
-            Assert.Equal("Ctrl+Alt+S", normalized);
-            Assert.Empty(error);
+            Assert.False(viewModel.HasHotKeyErrors);
+            viewModel.NormalizeHotKeys();
+            Assert.Equal("Ctrl+Alt+S", viewModel.SwapCopyHotKey);
         });
     }
 
@@ -41,11 +41,9 @@ public sealed class SwapCopySettingsTests
             SettingsViewModel viewModel = CreateViewModel();
             viewModel.SwapCopyHotKey = "   ";
 
-            Assert.True(viewModel.TryGetNormalizedSwapCopyHotKey(
-                out string normalized, out string error));
-            Assert.Empty(normalized);
-            Assert.Empty(error);
-            Assert.Contains("無効", viewModel.SwapCopyHotKeyStatus);
+            Assert.False(viewModel.HasHotKeyErrors);
+            viewModel.NormalizeHotKeys();
+            Assert.Empty(viewModel.SwapCopyHotKey);
         });
     }
 
@@ -61,12 +59,80 @@ public sealed class SwapCopySettingsTests
             SettingsViewModel viewModel = CreateViewModel();
             viewModel.SwapCopyHotKey = "S";
 
-            Assert.False(viewModel.TryGetNormalizedSwapCopyHotKey(
-                out string normalized, out string error));
-            Assert.Empty(normalized);
-            Assert.NotEmpty(error);
+            Assert.True(viewModel.HasHotKeyErrors);
+            Assert.Equal("Swap コピー", Assert.Single(viewModel.HotKeys, row => row.HasError).Label);
         });
     }
+
+    /// <summary>重複はどちらを直してもよいため両方の行に出し、片方を直すと両方から消える。</summary>
+    [Fact]
+    public void DuplicateHotKeysAreReportedOnBothRowsUntilOneIsFixed()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = CreateViewModel();
+            HotKeyRow palette = viewModel.HotKeys.Single(row => row.Label == "検索パレット");
+            HotKeyRow split = viewModel.HotKeys.Single(row => row.Label == "分割して貼り付け");
+
+            palette.Value = "Ctrl+Alt+P";
+            split.Value = "alt+ctrl+p";
+
+            Assert.Contains("分割して貼り付け", palette.Error);
+            Assert.Contains("検索パレット", split.Error);
+            Assert.True(viewModel.HasHotKeyErrors);
+
+            palette.Value = string.Empty;
+
+            Assert.False(palette.HasError || split.HasError || viewModel.HasHotKeyErrors);
+            Assert.Equal("alt+ctrl+p", viewModel.SplitHotKey);
+        });
+    }
+
+    /// <summary>登録するキーを増やしたとき、設定欄や登録側の追加漏れ・取り違えに気づけるようにする。</summary>
+    [Fact]
+    public void EveryRegisteredHotKeyHasItsOwnRow()
+    {
+        RunOnStaThread(() =>
+        {
+            SettingsViewModel viewModel = CreateViewModel();
+            for (int i = 0; i < viewModel.HotKeys.Count; i++)
+            {
+                viewModel.HotKeys[i].Value = "Ctrl+Alt+F" + (i + 1);
+            }
+
+            AppSettings saved = viewModel.ToSettings(viewModel.MenuHotKey, viewModel.SwapCopyHotKey, null);
+            Assert.Equal(
+                viewModel.HotKeys.Select(row => (row.Label, row.Value)).Order(),
+                WorkflowKeys.Bindings(saved).Select(binding => (binding.Label, binding.Key)).Order());
+        });
+    }
+
+    [Theory]
+    [InlineData(Key.V, ModifierKeys.Control | ModifierKeys.Alt, "Ctrl+Alt+V")]
+    [InlineData(Key.S, ModifierKeys.Control | ModifierKeys.Alt, "Ctrl+Alt+S")]
+    [InlineData(Key.D7, ModifierKeys.Alt | ModifierKeys.Shift, "Alt+Shift+7")]
+    [InlineData(Key.F5, ModifierKeys.Control, "Ctrl+F5")]
+    [InlineData(Key.F13, ModifierKeys.None, "F13")]
+    [InlineData(Key.ImeNonConvert, ModifierKeys.None, "無変換")]
+    [InlineData(Key.Apps, ModifierKeys.None, "アプリケーション")]
+    public void PressedKeysBecomeHotKeys(Key key, ModifierKeys modifiers, string expected)
+    {
+        Assert.True(AppSettingsView.TryGetGesture(key, modifiers, out HotKeyGesture gesture));
+        Assert.Equal(expected, gesture.DisplayName);
+    }
+
+    /// <summary>欄の編集・保存・ウィンドウを閉じる操作と、ふつうの文字入力は奪わない。</summary>
+    [Theory]
+    [InlineData(Key.V, ModifierKeys.Control)]
+    [InlineData(Key.A, ModifierKeys.Control)]
+    [InlineData(Key.S, ModifierKeys.Control)]
+    [InlineData(Key.F4, ModifierKeys.Alt)]
+    [InlineData(Key.C, ModifierKeys.None)]
+    [InlineData(Key.C, ModifierKeys.Shift)]
+    [InlineData(Key.Tab, ModifierKeys.None)]
+    [InlineData(Key.LeftCtrl, ModifierKeys.Control)]
+    public void EditingKeysStayInTheTextBox(Key key, ModifierKeys modifiers)
+        => Assert.False(AppSettingsView.TryGetGesture(key, modifiers, out _));
 
     [Fact]
     public void WorkflowSettingsTrackEditsAndSurviveSaving()

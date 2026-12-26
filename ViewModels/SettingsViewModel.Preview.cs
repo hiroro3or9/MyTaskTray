@@ -194,6 +194,68 @@ namespace MyTaskTray.ViewModels
             }
         }
 
+        /// <summary>「表示する条件」を閉じたままでも分かるように、設定を短くまとめたもの。</summary>
+        public string ConditionSummary
+        {
+            get
+            {
+                if (SelectedItem is not { IsSeparator: false } item)
+                {
+                    return string.Empty;
+                }
+
+                if ((item.IsRegexCondition && !ClipboardMatcher.TryValidateRegex(item.ClipboardPattern, out _))
+                    || !AppContextMatcher.TryValidateTitlePattern(item.AppTitlePattern, out _))
+                {
+                    return "正規表現に誤りがあります";
+                }
+
+                List<string> parts = [];
+                if (item.HasSmartCondition)
+                {
+                    parts.Add(item.ClipboardCondition switch
+                    {
+                        ClipboardMatchKind.HasText => "文字列があるとき",
+                        ClipboardMatchKind.Regex => "正規表現に一致するとき",
+                        _ => ClipboardMatchOptions.FirstOrDefault(o => o.Kind == item.ClipboardCondition) is { } option
+                            ? option.Name + (char.IsAscii(option.Name[^1]) ? " のとき" : "のとき")
+                            : "条件を解釈できません",
+                    });
+                }
+
+                if (item.UsesEachLine)
+                {
+                    parts.Add("各行に適用");
+                }
+
+                IReadOnlyList<string> apps = AppContextMatcher.SplitProcessNames(item.AppProcess);
+                if (apps.Count > 0)
+                {
+                    parts.Add(string.Join(" / ", apps) + " のみ");
+                }
+
+                if (!string.IsNullOrWhiteSpace(item.AppTitlePattern))
+                {
+                    parts.Add("タイトルで絞り込み");
+                }
+
+                return parts.Count == 0 ? "いつでも表示" : string.Join("、", parts);
+            }
+        }
+
+        /// <summary>「文字入力で展開」の要約。</summary>
+        public string ExpansionSummary
+            => SelectedItem is { HasExpansionTrigger: true } item ? item.ExpansionTrigger : "使わない";
+
+        /// <summary>「変数と入力欄」の要約。</summary>
+        public string VariablesSummary => (SelectedItem?.UseVariables, SelectedItem?.UseForms) switch
+        {
+            (true, true) => "変数を展開、穴埋め式",
+            (true, _) => "変数を展開",
+            (_, true) => "穴埋め式",
+            _ => "使わない",
+        };
+
         /// <summary>
         /// プレビューを一定間隔で更新し続ける必要があるかどうか。
         /// <c>{time}</c> のように時間の経過で変わる差し込みを含むときだけ true。
@@ -203,11 +265,32 @@ namespace MyTaskTray.ViewModels
         public bool NeedsPreviewRefresh
             => IsItemEditable && TemplateEngine.ContainsTimeSensitive(SelectedItem!.Text);
 
+        private string _dragHint = string.Empty;
+
+        /// <summary>ドラッグ中だけ、件数の代わりに出す移動先の説明。</summary>
+        internal string DragHint
+        {
+            get => _dragHint;
+            set
+            {
+                if (!string.Equals(_dragHint, value, StringComparison.Ordinal))
+                {
+                    _dragHint = value;
+                    OnPropertyChanged(nameof(StatusText));
+                }
+            }
+        }
+
         /// <summary>一覧の下に出す件数の表示。</summary>
         public string StatusText
         {
             get
             {
+                if (_dragHint.Length > 0)
+                {
+                    return _dragHint;
+                }
+
                 int total = Items.Count;
                 int copyItems = Items.Count(i => !i.IsSeparator);
 
@@ -217,7 +300,7 @@ namespace MyTaskTray.ViewModels
                 }
 
                 int shown = Items.Count(MatchesFilter);
-                return $"{shown} / {copyItems} 項目を表示中（絞り込み中は並べ替えできません）";
+                return $"{shown} / {copyItems} 項目を表示中";
             }
         }
 
